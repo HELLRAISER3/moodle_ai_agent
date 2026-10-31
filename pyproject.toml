@@ -1,0 +1,19 @@
+[project]
+name = "moodle-ai-agent"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "sacredscared", email = "transcendence.499@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "moodle-dl>=2.3.13",
+]
+
+[project.scripts]
+moodle-ai-agent = "moodle_ai_agent:main"
+
+[build-system]
+requires = ["uv_build>=0.12.12,<0.13.0"]
+build-backend = "uv_build"
