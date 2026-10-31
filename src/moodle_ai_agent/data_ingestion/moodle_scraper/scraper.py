@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 try:
-    import config
+    import src.moodle_ai_agent.data_ingestion.moodle_scraper.config as config
 except ImportError: 
     config = None
 

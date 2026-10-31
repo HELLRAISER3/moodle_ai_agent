@@ -10,4 +10,8 @@ wheels/
 .venv
 
 # disposable
-src/moodle_ai_agent/moodle_scraper/data
+.pdf
+.docx
+.xlsx
+.mp4
+src/moodle_ai_agent/data_ingestion/data
