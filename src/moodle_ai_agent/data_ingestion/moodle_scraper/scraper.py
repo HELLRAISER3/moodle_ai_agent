@@ -5,13 +5,13 @@ import sys
 from pathlib import Path
 
 try:
-    import src.moodle_ai_agent.data_ingestion.moodle_scraper.config as config
+    from moodle_ai_agent.data_ingestion.config.config import DATA_INGEST_CONFIG as config
 except ImportError: 
     config = None
 
 
 def cfg(name, default=None):
-    return getattr(config, name, default)
+    return getattr(config["moodle_scrapper"], name, default)
 
 
 def find_moodle_dl():

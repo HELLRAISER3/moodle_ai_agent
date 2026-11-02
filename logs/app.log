@@ -555,3 +555,7 @@
 2026-11-02 15:31:17 | INFO     | app:parse_pptx_directory:79 - Converted and cleaned up: src/moodle_ai_agent/data_ingestion/data\Юридична деонтологія\Тема 8. Лекційна： Психологічні аспекти професійної діяльності юриста\ЮД_Тема 8.2_01.pptx -> src/moodle_ai_agent/data_ingestion/data\Юридична деонтологія\Тема 8. Лекційна： Психологічні аспекти професійної діяльності юриста\ЮД_Тема 8.2_01.md
 2026-11-02 15:31:17 | INFO     | app:parse_pptx_directory:79 - Converted and cleaned up: src/moodle_ai_agent/data_ingestion/data\Юридична деонтологія\Тема1. Становлення та розвиток юридичної деонтології\ЮД_Тема 1 (1).pptx -> src/moodle_ai_agent/data_ingestion/data\Юридична деонтологія\Тема1. Становлення та розвиток юридичної деонтології\ЮД_Тема 1 (1).md
 2026-11-02 15:31:17 | INFO     | app:parse_pptx_directory:87 - Batch processing complete. Total files converted: 49
+2026-11-02 16:51:16 | ERROR    | app:transcribe_video:120 - Video transcription failed: [WinError 2] The system cannot find the file specified
+2026-11-02 20:57:58 | ERROR    | app:transcribe_video:120 - Video transcription failed: Error code: 400 - Provider returned 400
+2026-11-02 20:59:31 | ERROR    | app:transcribe_video:119 - OpenRouter status: 400
+2026-11-02 20:59:31 | ERROR    | app:transcribe_video:120 - OpenRouter response: {"error":{"message":"Provider returned 400","code":400}}
