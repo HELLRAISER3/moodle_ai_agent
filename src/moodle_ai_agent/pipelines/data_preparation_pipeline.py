@@ -1,55 +1,47 @@
+from moodle_ai_agent.data_preparation.parsers.parse_docx import docx_to_documents
+from moodle_ai_agent.data_preparation.parsers.parse_pptx import pptx_to_documents
+from moodle_ai_agent.data_preparation.parsers.parse_html import html_to_documents
 from moodle_ai_agent.logger import logger
 
-from moodle_ai_agent.data_preparation.parse_html import html_to_markdown
-from moodle_ai_agent.data_preparation.parse_docx import docx_to_markdown
-from moodle_ai_agent.data_preparation.parse_pptx import pptx_to_markdown
-from moodle_ai_agent.data_preparation.chunking import _
+from langchain_core.documents import Document
 
-from moodle_ai_agent.data_preparation.config.config import DATA_PREP_CONFIG
-
-import os 
 from pathlib import Path
 
+
 PARSERS = {
-    ".html" : html_to_markdown,
-    ".docx": docx_to_markdown,
-    ".doc": docx_to_markdown,
-    ".pptx": pptx_to_markdown
+    ".docx": docx_to_documents,
+    ".pptx": pptx_to_documents,
+    ".html": html_to_documents,
+    ".htm": html_to_documents,
 }
 
-def data_preparation(input_dir: Path, output_dir: Path) -> None:
 
-    output_dir.mkdir(parents=True, exist_ok=True)
+def process_course(course_dir: Path, course_id: str) -> list[Document]:
 
-    for file_path in input_dir.rglob("*"):
+    all_documents = []
+
+    for file_path in course_dir.rglob("*"):
+
         if not file_path.is_file():
             continue
 
-        ext = file_path.suffix.lower()
+        parser = PARSERS.get(file_path.suffix.lower())
 
-        if ext not in PARSERS:
-            logger.warning(f"Unsupported file extension: {ext}")
+        if parser is None:
             continue
-        
-        parser = PARSERS.get(ext)
 
-        try: 
-            relative_path = file_path.relative_to(input_dir)
-            output_path = (output_dir / relative_path).with_suffix(".md")
-            output_path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            documents = parser(file_path)
 
-            markdown = parser(file_path)
+            for document in documents:
+                document.metadata.update({
+                    "course_id": course_id,
+                    "source": str(file_path.relative_to(course_dir)),
+                })
 
-            with open(output_path, "w") as f:
-                f.write(markdown)
+            all_documents.extend(documents)
+
         except Exception:
-            logger.exception(f"Failed to process: {file_path}")
+            logger.exception(f"Failed to process {file_path}")
 
-
-if __name__ == "__main__":
-    input_dir = "src/moodle_ai_agent/data_ingestion/data"
-    output_dir = "src/moodle_ai_agent/data_ingestion/data_processed"
-
-
-
-    
+    return all_documents
