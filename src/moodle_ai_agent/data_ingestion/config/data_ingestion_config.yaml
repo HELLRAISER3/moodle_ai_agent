@@ -1,7 +1,10 @@
 moodle_scrapper:
-  moodle_url : "https://eln.stu.cn.ua/"
-  moodle_username = "poshmarkowner"
-  moodle_password = "24031982"
+  moodle_url: "https://eln.stu.cn.ua/"
+  moodle_username: "poshmarkowner"
+  moodle_password: "24031982"
 
-  download_dir = "../data"
-  state_file = "last_check.json"
+  download_dir: "data"
+  state_file: "last_check.json"
+
+sync: 
+  polling_interval: 1800

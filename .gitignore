@@ -14,4 +14,4 @@ wheels/
 .docx
 .xlsx
 .mp4
-src/moodle_ai_agent/data_ingestion/data
+data

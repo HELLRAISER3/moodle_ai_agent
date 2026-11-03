@@ -1,4 +1,7 @@
-from src.moodle_ai_agent.utils.load_config import load_config
+from pathlib import Path
 
-DATA_INGEST_CONFIG = load_config("src/moodle_ai_agent/data_ingetsion/config/data_ingestion_comfig.yaml")
+from moodle_ai_agent.utils.load_config import load_config
 
+CONFIG_PATH = Path(__file__).with_name("data_ingestion_config.yaml")
+
+DATA_INGEST_CONFIG = load_config(str(CONFIG_PATH))

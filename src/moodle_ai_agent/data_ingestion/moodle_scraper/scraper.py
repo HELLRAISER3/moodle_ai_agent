@@ -4,105 +4,98 @@ import subprocess
 import sys
 from pathlib import Path
 
-try:
-    from moodle_ai_agent.data_ingestion.config.config import DATA_INGEST_CONFIG as config
-except ImportError: 
-    config = None
+from moodle_ai_agent.data_ingestion.config.config import DATA_INGEST_CONFIG
+from moodle_ai_agent.logger import logger
+
+config = DATA_INGEST_CONFIG["moodle_scrapper"]
 
 
-def cfg(name, default=None):
-    return getattr(config["moodle_scrapper"], name, default)
+def run_moodle_dl(download_dir: Path, arguments: list[str]) -> int:
+    executable = shutil.which("moodle-dl")
 
+    if executable is None:
+        executable_path = Path(sys.executable).parent / "moodle-dl.exe"
 
-def find_moodle_dl():
-    """Locate the moodle-dl executable (PATH first, then this Python's Scripts/bin)."""
-    exe = shutil.which("moodle-dl")
-    if exe:
-        return [exe]
-    for name in ("moodle-dl.exe", "moodle-dl"):
-        candidate = Path(sys.executable).parent / name
-        if candidate.exists():
-            return [str(candidate)]
-    return None
+        if not executable_path.exists():
+            raise RuntimeError(
+                "Moodle-DL executable not found in the active Python environment."
+            )
 
+        executable = str(executable_path)
 
-def ensure_installed():
-    cmd = find_moodle_dl()
-    if cmd:
-        return cmd
-    answer = input("moodle-dl is not installed. Install it with pip now? [y/N] ")
-    if answer.strip().lower() != "y":
-        sys.exit("Install it with:  pip install moodle-dl")
-    subprocess.check_call([sys.executable, "-m", "pip", "install", "moodle-dl"])
-    cmd = find_moodle_dl()
-    if not cmd:
-        sys.exit(
-            "moodle-dl was installed but its executable was not found. "
-            "Restart your terminal (or activate your venv) and try again."
-        )
-    return cmd
+    command = [
+        executable,
+        "--path",
+        str(download_dir),
+        "--ignore-ytdl-errors",
+        *arguments,
+    ]
 
+    print(f"Running: {' '.join(command)}")
 
-def run(cmd):
-    shown = ["****" if i > 0 and cmd[i - 1] == "--password" else a
-             for i, a in enumerate(cmd)]
-    print("▶", " ".join(shown))
-    try:
-        return subprocess.call(cmd)
-    except KeyboardInterrupt:
-        print("\nInterrupted.")
-        return 130
+    try: 
+        result = subprocess.run(command, 
+                                timeout= 10 * 60, 
+                                check=False)
+    except subprocess.TimeoutExpired:
+        logger.error("Moodle-DL synchronization timed out.")
 
+    return result.returncode
 
-def main():
-    parser = argparse.ArgumentParser(description="Run moodle-dl using config.py")
-    parser.add_argument("--config", action="store_true",
-                        help="open moodle-dl's configuration wizard")
-    parser.add_argument("--new-token", action="store_true",
-                        help="log in again and replace the saved token")
-    parser.add_argument("--sso", action="store_true",
-                        help="use Single Sign On for the login step")
-    parser.add_argument("extra", nargs="*",
-                        help="extra arguments for moodle-dl (put them after --)")
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Download Moodle course content."
+    )
+
+    parser.add_argument("--config", action="store_true")
+    parser.add_argument("--new-token", action="store_true")
+    parser.add_argument("--sso", action="store_true")
+
+    parser.add_argument(
+        "extra",
+        nargs="*",
+        help="Additional Moodle-DL arguments.",
+    )
+
     args = parser.parse_args()
 
-    if not shutil.which("ffmpeg"):
-        print("ffmpeg not found - videos and some external links won't download "
-              "correctly. Install it from https://ffmpeg.org/\n")
-
-    moodle_dl = ensure_installed()
-
-    # --path must be an existing directory; it holds config.json, the database,
-    # logs and all downloaded files.
-    download_dir = Path(cfg("DOWNLOAD_DIR", "moodle_downloads")).resolve()
+    download_dir = Path(config["download_dir"]).resolve()
     download_dir.mkdir(parents=True, exist_ok=True)
-    base = moodle_dl + ["--path", str(download_dir)]
+
+    moodle_config = download_dir / "config.json"
 
     if args.config:
-        sys.exit(run(base + ["--config"]))
+        sys.exit(run_moodle_dl(download_dir, ["--config"]))
 
-    config_file = download_dir / "config.json"
-    needs_login = args.new_token or not config_file.exists()
+    if args.new_token or not moodle_config.exists():
+        setup_args = [
+            "--new-token" if moodle_config.exists() else "--init"
+        ]
 
-    if needs_login:
-        step = "--new-token" if config_file.exists() else "--init"
-        cmd = base + [step]
         if args.sso:
-            cmd.append("--sso")
-        else:
-            username, password = cfg("MOODLE_USERNAME"), cfg("MOODLE_PASSWORD")
-            if username and password:
-                cmd += ["--username", username, "--password", password]
-        print("Login/setup - answer the prompts (Moodle URL, notifications, ...)\n")
-        code = run(cmd)
-        if code != 0:
-            sys.exit(code)
-        print()
+            setup_args.append("--sso")
+        elif config.get("moodle_username") and config.get("moodle_password"):
+            setup_args.extend([
+                "--username",
+                config["moodle_username"],
+                "--password",
+                config["moodle_password"],
+            ])
 
-    print("Downloading new Moodle content...\n")
-    code = run(base + args.extra)
-    print(f"\nFiles and config are in: {download_dir}")
-    sys.exit(code)
+        print("Initializing Moodle-DL...")
+
+        exit_code = run_moodle_dl(download_dir, setup_args)
+
+        if exit_code != 0:
+            sys.exit(exit_code)
+
+    print("Synchronizing Moodle courses...")
+
+    exit_code = run_moodle_dl(download_dir, args.extra)
+
+    print(f"Moodle data directory: {download_dir}")
+
+    sys.exit(exit_code)
 
 
 if __name__ == "__main__":
