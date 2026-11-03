@@ -1,15 +1,6 @@
-transcribe_media:
-  model: "openai/gpt-4o-mini-transcribe"
-  video_extensions:
-    - .mp4
-    - .mov
-    - .avi
-    - .mkv
-    - .webm
-    - .m4v
-    - .mpeg
-    - .mpg
-  audio_format: "mp3"
-  max_duration_seconds: 1800
-  audio_bitrate: "64k"
-  audio_sample_rate: 16000
+supported_extensions:
+  - ".docx"
+  - ".pptx"
+  - ".html"
+  - ".htm"
+  - ".doc"

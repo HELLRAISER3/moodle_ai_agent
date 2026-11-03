@@ -15,8 +15,26 @@ PARSERS = {
     ".htm": html_to_documents,
 }
 
+def prepare_file(file_path: Path):
+    parser = PARSERS.get(file_path.suffix.lower())
 
-def process_course(course_dir: Path, course_id: str) -> list[Document]:
+    if parser is None:
+        return
+    
+    documents = []
+
+    try:
+        documents = parser(file_path)
+        for document in documents:
+            document.metadata.update({
+                "source": str(file_path)
+            })
+    except Exception:
+        logger.exception(f"Failed to process {file_path}")
+    return documents
+
+
+def main(course_dir: Path, course_id: str) -> list[Document]:
 
     all_documents = []
 
@@ -25,23 +43,12 @@ def process_course(course_dir: Path, course_id: str) -> list[Document]:
         if not file_path.is_file():
             continue
 
-        parser = PARSERS.get(file_path.suffix.lower())
+        documents = prepare_file(file_path)
 
-        if parser is None:
-            continue
-
-        try:
-            documents = parser(file_path)
-
-            for document in documents:
-                document.metadata.update({
-                    "course_id": course_id,
-                    "source": str(file_path.relative_to(course_dir)),
-                })
-
-            all_documents.extend(documents)
-
-        except Exception:
-            logger.exception(f"Failed to process {file_path}")
+        all_documents.extend(documents)
 
     return all_documents
+
+
+if __name__ == "__main__":
+    main()

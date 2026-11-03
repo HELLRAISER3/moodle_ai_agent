@@ -1,12 +1,10 @@
-import logging
 import time
 from pathlib import Path
 
 from moodle_ai_agent.data_ingestion.config.config import DATA_INGEST_CONFIG
 from moodle_ai_agent.data_ingestion.moodle_scraper.scraper import run_moodle_dl
+from moodle_ai_agent.logger import logger
 
-
-logger = logging.getLogger(__name__)
 
 scraper_config = DATA_INGEST_CONFIG["moodle_scrapper"]
 sync_config = DATA_INGEST_CONFIG["sync"]
@@ -56,11 +54,6 @@ def start_worker() -> None:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s | %(levelname)s | %(message)s",
-    )
-
     try:
         start_worker()
     except KeyboardInterrupt:
