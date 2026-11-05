@@ -17,3 +17,6 @@ wheels/
 data
 
 fixtures
+logs
+
+qdrant_storage

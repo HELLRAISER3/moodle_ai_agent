@@ -10,5 +10,5 @@ chunking:
 embeddings:
   model_name: intfloat/multilingual-e5-small
   n_dim: 384
-qdrant:
-  collection_name: moodle_chunks
+qdrant: 
+  url: http://localhost:6333

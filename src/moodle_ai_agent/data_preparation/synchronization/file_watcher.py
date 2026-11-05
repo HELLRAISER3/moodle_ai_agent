@@ -62,6 +62,18 @@ class FileWatcher(FileSystemEventHandler):
                 if file_path.exists():
                     logger.info(f"Processing file: {file_path}")
                     docs = prepare_file(file_path)
+
+                    # chunks = chunk_documents(docs)
+                    # embeddings = self.embedder.embed_documents(
+                    #     [chunk.page_content for chunk in chunks]
+                    # )
+
+                    # self.vector_store.replace_file_chunks(
+                    #     source=str(file_path),
+                    #     chunks=chunks,
+                    #     embeddings=embeddings,
+                    # )
+                    
                     logger.info(f"Docs extracted from {file_path}: {docs}")
 
             except Exception:

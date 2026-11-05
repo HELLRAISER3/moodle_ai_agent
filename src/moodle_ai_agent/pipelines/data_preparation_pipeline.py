@@ -4,6 +4,8 @@ from moodle_ai_agent.data_preparation.parsers.parse_html import html_to_document
 from moodle_ai_agent.data_preparation.parsers.parse_pdf import pdf_to_documents
 
 from moodle_ai_agent.data_preparation.chunking import chunk_documents
+from moodle_ai_agent.data_preparation.embeddings import Embeddings
+from moodle_ai_agent.data_preparation.qdrant_store import QdrantStore
 
 from moodle_ai_agent.logger import logger
 
@@ -62,5 +64,32 @@ if __name__ == "__main__":
     sample_test_course_dir = Path("src/moodle_ai_agent/tests/fixtures/test_course_dir")
     docs = batch_preparation(sample_test_course_dir)
     chunks = chunk_documents(documents=docs)
-    logger.info(f"Extracted chunks from {sample_test_course_dir}: {chunks}, length: {len(chunks)}")
-    logger.info(f"Chunk example: {chunks[-1]}")
+
+    embedder = Embeddings("cpu")
+    embeddings = embedder.embed_documents(
+        [chunk.page_content for chunk in chunks]
+    ) 
+
+    vector_store = QdrantStore("001")
+    vector_store.add_batch(
+        chunks=chunks,
+        embeddings=embeddings,
+    )
+
+    logger.info(f"Preparation finished")
+    logger.info(f"Retrieval test:")
+
+    query = "Коли виник абсолютизм?"
+
+    query_embedding = embedder.embed_query(query)
+    results = vector_store.search(
+        query_embedding=query_embedding,
+        limit=5
+    )
+    for rank, (document, score) in enumerate(results, start=1):
+        logger.info(
+            f"\n--- Result {rank} | Score: {score:.4f} ---\n"
+            f"Source: {document.metadata.get('source')}\n"
+            f"Page: {document.metadata.get('page')}\n"
+            f"Text:\n{document.page_content}"
+        )
