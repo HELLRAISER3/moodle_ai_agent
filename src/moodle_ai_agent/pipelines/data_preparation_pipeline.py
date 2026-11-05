@@ -3,6 +3,8 @@ from moodle_ai_agent.data_preparation.parsers.parse_pptx import pptx_to_document
 from moodle_ai_agent.data_preparation.parsers.parse_html import html_to_documents
 from moodle_ai_agent.data_preparation.parsers.parse_pdf import pdf_to_documents
 
+from moodle_ai_agent.data_preparation.chunking import chunk_documents
+
 from moodle_ai_agent.logger import logger
 
 from langchain_core.documents import Document
@@ -59,5 +61,6 @@ def batch_preparation(course_dir: Path) -> list[Document]:
 if __name__ == "__main__":
     sample_test_course_dir = Path("src/moodle_ai_agent/tests/fixtures/test_course_dir")
     docs = batch_preparation(sample_test_course_dir)
-
-    logger.info(f"Extracted docs from {sample_test_course_dir}: {docs}, length: {len(docs)}")
+    chunks = chunk_documents(documents=docs)
+    logger.info(f"Extracted chunks from {sample_test_course_dir}: {chunks}, length: {len(chunks)}")
+    logger.info(f"Chunk example: {chunks[-1]}")

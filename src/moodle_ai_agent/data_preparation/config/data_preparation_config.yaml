@@ -4,5 +4,11 @@ supported_extensions:
   - ".html"
   - ".htm"
   - ".doc"
-chunk_size = 1200
-chunk_overlap = 250
+chunking:
+  chunk_size: 1200
+  chunk_overlap: 150
+embeddings:
+  model_name: intfloat/multilingual-e5-small
+  n_dim: 384
+qdrant:
+  collection_name: moodle_chunks
