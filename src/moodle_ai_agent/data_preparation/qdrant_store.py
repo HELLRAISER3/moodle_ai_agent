@@ -3,7 +3,6 @@ from uuid import uuid5, NAMESPACE_URL
 from moodle_ai_agent.logger import logger
 from moodle_ai_agent.data_preparation.config.config import DATA_PREP_CONFIG
 
-
 from qdrant_client import QdrantClient, models
 from langchain_core.documents import Document
 
@@ -94,7 +93,9 @@ class QdrantStore:
         embeddings: list[list[float]],
     ) -> None:
         """Replace all indexed chunks belonging to one file."""
-
+        if not chunks or not embeddings:
+            logger.exception(f"No chunks or embeddings were provided.")
+            return
         if len(chunks) != len(embeddings):
             raise ValueError("Chunks and embeddings count mismatch.")
 
@@ -119,9 +120,6 @@ class QdrantStore:
             wait=True,
         )
 
-        if not chunks:
-            return
-
         points = self._build_points(chunks, embeddings)
 
         self.client.upsert(
@@ -129,22 +127,7 @@ class QdrantStore:
             points=points,
             wait=True,
         )
-
-    def add_batch(
-        self,
-        chunks: list[Document],
-        embeddings: list[list[float]],
-    ):
-        points = self._build_points(chunks, embeddings)
-
-        if not points:
-            return
-
-        self.client.upsert(
-            collection_name=self.collection_name,
-            points=points,
-            wait=True,
-        )
+        logger.info(f"New points are upserted!")  
 
     def search( 
         self,
@@ -177,5 +160,17 @@ class QdrantStore:
 
         return documents
 
+    def clear(self):
+        logger.info("Clearing qdrant collection: {self.collection_name}! Bye Bye")
+        self.client.delete_collection(self.collection_name)
+        self.client.create_collection(
+            collection_name=self.collection_name,
+            vectors_config=models.VectorParams(
+                size=self.VECTOR_SIZE,
+                distance=models.Distance.COSINE,
+            ),
+        )
+
     def close(self):
+        logger.info("Closing the connection with Qdrant! Bye bye")
         self.client.close()

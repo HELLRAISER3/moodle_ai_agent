@@ -8,7 +8,10 @@ from watchdog.observers import Observer
 
 from moodle_ai_agent.data_preparation.config.config import DATA_PREP_CONFIG
 from moodle_ai_agent.data_ingestion.config.config import DATA_INGEST_CONFIG
-from moodle_ai_agent.pipelines.data_preparation_pipeline import prepare_file
+from moodle_ai_agent.data_preparation.prepare_files import prepare_file
+from moodle_ai_agent.data_preparation.chunking import chunk_documents
+from moodle_ai_agent.data_preparation.embeddings import Embeddings
+from moodle_ai_agent.data_preparation.qdrant_store import QdrantStore
 from moodle_ai_agent.logger import logger
 
 
@@ -23,6 +26,13 @@ class FileWatcher(FileSystemEventHandler):
             target=self.worker_loop,
             daemon=True,
         )
+        self.embedder = Embeddings()
+        self.vector_store = QdrantStore("001")
+        
+        # TESTING 
+        self.vector_store.clear()
+        # TESTING
+
         self.worker.start()
 
     def on_created(self, event: FileSystemEvent) -> None:
@@ -61,21 +71,9 @@ class FileWatcher(FileSystemEventHandler):
             try:
                 if file_path.exists():
                     logger.info(f"Processing file: {file_path}")
-                    docs = prepare_file(file_path)
-
-                    # chunks = chunk_documents(docs)
-                    # embeddings = self.embedder.embed_documents(
-                    #     [chunk.page_content for chunk in chunks]
-                    # )
-
-                    # self.vector_store.replace_file_chunks(
-                    #     source=str(file_path),
-                    #     chunks=chunks,
-                    #     embeddings=embeddings,
-                    # )
-                    
-                    logger.info(f"Docs extracted from {file_path}: {docs}")
-
+                    prepare_file(Path(file_path), 
+                                 self.vector_store, 
+                                 self.embedder)
             except Exception:
                 logger.exception(f"Failed to process file: {file_path}")
 

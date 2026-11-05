@@ -1,6 +1,10 @@
 from moodle_ai_agent.logger import logger
 from moodle_ai_agent.data_preparation.config.config import DATA_PREP_CONFIG
 
+# For accessing HF token
+from dotenv import load_dotenv
+load_dotenv()
+
 from sentence_transformers import SentenceTransformer
 
 
