@@ -34,7 +34,7 @@ def prepare_file(file_path: Path):
     return documents
 
 
-def main(course_dir: Path, course_id: str) -> list[Document]:
+def batch_preparation(course_dir: Path) -> list[Document]:
 
     all_documents = []
 
@@ -51,4 +51,4 @@ def main(course_dir: Path, course_id: str) -> list[Document]:
 
 
 if __name__ == "__main__":
-    main()
+    batch_preparation()

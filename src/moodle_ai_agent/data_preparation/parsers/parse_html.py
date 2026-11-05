@@ -4,6 +4,8 @@ from bs4 import BeautifulSoup
 from markdownify import markdownify as md
 from langchain_core.documents import Document
 
+from moodle_ai_agent.logger import logger
+
 
 def html_to_documents(file_path: Path) -> list[Document]:
     """Extract HTML content into heading-level Documents."""
@@ -41,17 +43,23 @@ def html_to_documents(file_path: Path) -> list[Document]:
                     )
                 )
 
-    for element in soup.body.find_all(
-        ["h1", "h2", "h3", "h4", "h5", "h6", "p", "ul", "ol", "table"],
-        recursive=True,
-    ):
-        if element.name.startswith("h"):
-            save_section()
-            current_heading = element.get_text(" ", strip=True)
-            current_content = []
-        else:
-            current_content.append(element)
+    try:
+        root = soup.body or soup
 
-    save_section()
+        for element in root.find_all(
+            ["h1", "h2", "h3", "h4", "h5", "h6", "p", "ul", "ol", "table"],
+            recursive=True,
+        ):
+            if element.name.startswith("h"):
+                save_section()
+                current_heading = element.get_text(" ", strip=True)
+                current_content = []
+            else:
+                current_content.append(element)
+
+        save_section()
+
+    except Exception:
+        logger.exception(f"Failed to parse HTML file: {file_path}")
 
     return documents
