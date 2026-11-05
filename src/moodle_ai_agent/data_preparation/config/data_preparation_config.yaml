@@ -4,3 +4,5 @@ supported_extensions:
   - ".html"
   - ".htm"
   - ".doc"
+chunk_size = 1200
+chunk_overlap = 250
