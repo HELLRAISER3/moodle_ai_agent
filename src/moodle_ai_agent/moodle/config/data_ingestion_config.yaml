@@ -1,0 +1,5 @@
+moodle:
+  download_dir: "data"
+  state_file: "last_check.json"
+sync: 
+  polling_interval: 1800

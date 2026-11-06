@@ -20,3 +20,8 @@ fixtures
 logs
 
 qdrant_storage
+
+.env
+secret.key
+
+users.db

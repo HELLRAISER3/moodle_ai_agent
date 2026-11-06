@@ -12,19 +12,21 @@ class QdrantStore:
     QDRANT_URL = DATA_PREP_CONFIG["qdrant"]["url"]
     def __init__(
         self,
+        qdrant_client: QdrantClient,
         user_id: str,
     ):
+        self.client = qdrant_client
         self.user_id = user_id
 
         collection_suffix = uuid5(
-            NAMESPACE_URL, user_id
+            NAMESPACE_URL, str(user_id)
         ).hex
 
         self.collection_name = f"moodle_{collection_suffix}"
 
-        self.client = QdrantClient(url=self.QDRANT_URL)
 
         if not self.client.collection_exists(self.collection_name):
+            logger.info(f"Creating new qdrant collection: {self.collection_name}")
             self.client.create_collection(
                 collection_name=self.collection_name,
                 vectors_config=models.VectorParams(
