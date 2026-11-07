@@ -96,12 +96,51 @@ def get_active_users():
         )
         return cursor.fetchall()
 
-
-def update_user_status(user_id: int, status: str):
+def mark_user_active(user_id: str):
     with get_db_connection() as conn:
         conn.execute(
-            "UPDATE users SET status = ? WHERE id = ?",
-            (status, user_id),
+            "UPDATE users SET status = 'active' WHERE id = ?",
+            (user_id,),
+        )
+        conn.commit()
+
+def mark_user_pending(user_id: str):
+    with get_db_connection() as conn:
+        conn.execute(
+            "UPDATE users SET status = 'pending' WHERE id = ?",
+            (user_id,),
+        )
+        conn.commit()
+
+def mark_user_authenticating(user_id: str):
+    with get_db_connection() as conn:
+        conn.execute(
+            "UPDATE users SET status = 'authenticating' WHERE id = ?",
+            (user_id,),
+        )
+        conn.commit()
+
+def mark_user_action_required(user_id: str):
+    with get_db_connection() as conn:
+        conn.execute(
+            "UPDATE users SET status = 'action_required' WHERE id = ?",
+            (user_id,),
+        )
+        conn.commit()
+
+def mark_user_syncing(user_id: str):
+    with get_db_connection() as conn:
+        conn.execute(
+            "UPDATE users SET status = 'syncing' WHERE id = ?",
+            (user_id,),
+        )
+        conn.commit()
+
+def mark_user_error(user_id: str):
+    with get_db_connection() as conn:
+        conn.execute(
+            "UPDATE users SET status = 'error' WHERE id = ?",
+            (user_id,),
         )
         conn.commit()
 

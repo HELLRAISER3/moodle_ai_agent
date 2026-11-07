@@ -1,11 +1,9 @@
 from threading import Thread
 from queue import Queue
-import time
 
-from moodle_ai_agent.application.user_database import (
-    init_db,
-    get_active_users,
-)
+import moodle_ai_agent.application.user_database as user_database
+import moodle_ai_agent.data_preparation.file_processing_jobs_database as file_processing_jobs_database
+
 from moodle_ai_agent.workers.moodle_dl_scheduler import MoodleScheduler
 from moodle_ai_agent.workers.folder_watcher import FolderWatcher
 from moodle_ai_agent.workers.file_processing_worker import FileProcessingWorker
@@ -24,42 +22,54 @@ class Application:
     def __init__(self):
         self.onboarding_service = None
         self.moodle_scheduler = None
+        self.folder_watcher = None
+        self.file_worker_thread = None
 
     def start(self):
-        init_db()
+        user_database.init_db()
+        file_processing_jobs_database.init_db()
 
         # Shared infrastructure
         embedder = Embeddings("cpu")
         qdrant_client = QdrantClient(url="http://localhost:6333")
-
         file_queue = Queue()
 
-        file_worker = FileProcessingWorker(
-            queue=file_queue,
-            embedder=embedder,
-            qdrant_client=qdrant_client,
+        recovered_jobs = (
+            file_processing_jobs_database.recover_interrupted_jobs()
         )
-        self.file_worker_thread = Thread(
-            target=file_worker.run,
-            daemon=True,
-        )
-        self.file_worker_thread.start()
 
-        # Folder watcher
+        for job_id in recovered_jobs:
+            file_queue.put(job_id)
+
+        logger.info(
+            "Recovered %s pending file-processing jobs",
+            len(recovered_jobs),
+        )
+
         self.folder_watcher = FolderWatcher(
             root_dir=DATA_INGEST_CONFIG["moodle"]["download_dir"],
             queue=file_queue,
         )
         self.folder_watcher.start()
 
-        # Scheduler
+        file_worker = FileProcessingWorker(
+            queue=file_queue,
+            embedder=embedder,
+            qdrant_client=qdrant_client,
+        )
+
+        self.file_worker_thread = Thread(
+            target=file_worker.run,
+            daemon=True,
+        )
+        self.file_worker_thread.start()
+
         self.moodle_scheduler = MoodleScheduler()
         self.moodle_scheduler.start()
 
-        for user in get_active_users():
+        for user in user_database.get_active_users():
             self.moodle_scheduler.add_user(user["id"])
 
-        # Onboarding
         self.onboarding_service = Onboarding(
             moodle_scheduler=self.moodle_scheduler,
         )
@@ -67,6 +77,12 @@ class Application:
         logger.info("Application started.")
 
     def shutdown(self):
-        self.folder_watcher.stop()
-        self.moodle_scheduler.shutdown()
+        logger.info("Shutting down application...")
+
+        if self.folder_watcher:
+            self.folder_watcher.stop()
+
+        if self.moodle_scheduler:
+            self.moodle_scheduler.shutdown()
+
         logger.info("Application stopped.")
