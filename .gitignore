@@ -16,7 +16,6 @@ wheels/
 .mp4
 data
 
-fixtures
 logs
 
 qdrant_storage
@@ -25,3 +24,4 @@ qdrant_storage
 secret.key
 
 users.db
+file_processing_jobs.db
