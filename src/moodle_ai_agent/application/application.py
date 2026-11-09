@@ -1,9 +1,11 @@
 from threading import Thread
 from queue import Queue
 
-import moodle_ai_agent.application.user_database as user_database
+import moodle_ai_agent.application.databases.user_database as user_database
 import moodle_ai_agent.data_preparation.file_processing_jobs_database as file_processing_jobs_database
 
+from moodle_ai_agent.agent.graph import build_agent
+from moodle_ai_agent.application.conversation_service import ConversationService
 from moodle_ai_agent.workers.moodle_dl_scheduler import MoodleScheduler
 from moodle_ai_agent.workers.folder_watcher import FolderWatcher
 from moodle_ai_agent.workers.file_processing_worker import FileProcessingWorker
@@ -24,12 +26,19 @@ class Application:
         self.moodle_scheduler = None
         self.folder_watcher = None
         self.file_worker_thread = None
+        self.agent = None
+        self.conversation_service = None
 
     def start(self):
         user_database.init_db()
         file_processing_jobs_database.init_db()
 
         # Shared infrastructure
+        self.agent = build_agent()
+        self.conversation_service = ConversationService(
+            agent=self.agent
+        )
+
         embedder = Embeddings("cpu")
         qdrant_client = QdrantClient(url="http://localhost:6333")
         file_queue = Queue()

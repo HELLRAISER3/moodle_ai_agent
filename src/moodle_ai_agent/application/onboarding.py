@@ -1,5 +1,5 @@
 from moodle_ai_agent.application.schemas.user import User
-import moodle_ai_agent.application.user_database as user_database 
+import moodle_ai_agent.application.databases.user_database as user_database 
 from moodle_ai_agent.application.workspace import create_workspace
 from moodle_ai_agent.moodle.run_moodle import run_moodle_dl
 from moodle_ai_agent.workers.moodle_dl_scheduler import MoodleScheduler
