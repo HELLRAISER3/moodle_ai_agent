@@ -154,13 +154,13 @@ Microsoft login) are not supported.
 - **Chrome Web Store:** better for non-technical users. Create a developer account ($5 one-time) at
   <https://chrome.google.com/webstore/devconsole>, upload the zip, set visibility to **Unlisted** if you
   don't want public search results, and provide a privacy policy page that states what is collected:
-  email, Moodle login (stored encrypted), and the questions asked. Replace the placeholder icons in
-  `extension/icons` first (`python extension/make_icons.py extension/icons` regenerates them).
+  email, Moodle login (stored encrypted), and the questions asked. The extension ships with its own
+  fonts and artwork (SHARD wordmark, crystals, gem icon), so it makes no requests except to your server.
 
 Create the zip on Windows (PowerShell, from the `extension` folder):
 
 ```powershell
-Compress-Archive -Path manifest.json,*.js,*.html,*.css,icons -DestinationPath ..\moodle-ai-agent-extension.zip
+Compress-Archive -Path manifest.json,*.js,*.html,*.css,icons,fonts,assets -DestinationPath ..\moodle-ai-agent-extension.zip
 ```
 
 ## 10. Operating it

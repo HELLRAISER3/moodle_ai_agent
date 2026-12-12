@@ -17,6 +17,7 @@ assert.equal(blocks[0].level, 1);
 assert.equal(blocks[1].inline[0].v, "First line\nsecond line");
 assert.equal(blocks[2].ordered, true);
 assert.deepEqual(blocks[2].items.map((i) => i.depth), [0, 0, 1]);
+assert.deepEqual(blocks[2].items.map((i) => i.ordered), [true, true, false]); // a bullet nested in a numbered list
 assert.equal(blocks[3].ordered, false);
 assert.equal(blocks[4].v, "code **not bold**");
 

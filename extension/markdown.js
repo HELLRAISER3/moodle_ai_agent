@@ -48,8 +48,8 @@ export function parseBlocks(source) {
       const items = [];
       const ordered = /\d/.test(line.match(LIST_ITEM)[2]);
       while (i < lines.length && LIST_ITEM.test(lines[i])) {
-        const [, indent, , text] = lines[i].match(LIST_ITEM);
-        items.push({ depth: Math.min(Math.floor(indent.length / 2), 3), inline: parseInline(text) });
+        const [, indent, marker, text] = lines[i].match(LIST_ITEM);
+        items.push({ depth: Math.min(Math.floor(indent.length / 2), 3), ordered: /\d/.test(marker), inline: parseInline(text) });
         i++;
       }
       blocks.push({ t: "list", ordered, items });
