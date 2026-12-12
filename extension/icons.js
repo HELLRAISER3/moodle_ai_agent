@@ -14,6 +14,11 @@ const PATHS = {
   arrow: "M7 17L17 7M8 7h9v9",
   check: "M5 12.5l4.5 4.5L19 7",
   back: "M15 5l-7 7 7 7",
+  next: "M9 5l7 7-7 7",
+  file: "M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6",
+  clock: "M12 7v5l3 2M12 21a9 9 0 100-18 9 9 0 000 18z",
+  external: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
+  restore: "M3 12a9 9 0 109-9 9 9 0 00-6.4 2.6L3 8M3 3v5h5",
 };
 
 export function icon(name, size = 18) {

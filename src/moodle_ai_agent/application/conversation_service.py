@@ -88,7 +88,13 @@ class ConversationService:
             raise TypeError("Agent returned a non-text response")
 
         sources = [
-            chunk.source for chunk in result.get("retrieved") or []
+            Source(label=document.label, location="", score=1.0)
+            for document in result.get("documents") or []
+        ]
+        sources += [
+            chunk.source
+            for chunk in result.get("retrieved") or []
+            if chunk.source.label not in {source.label for source in sources}
         ]
 
         # Saved together, after success, so a failed model call leaves no

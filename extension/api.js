@@ -1,3 +1,5 @@
+import { t } from "./i18n.js";
+
 export class ApiError extends Error {
   constructor(status, message) {
     super(message);
@@ -6,7 +8,7 @@ export class ApiError extends Error {
 }
 
 function describe(detail, fallback) {
-  if (typeof detail === "string") return detail;
+  if (typeof detail === "string") return t(detail);
   // FastAPI validation errors: [{loc: [...], msg: "..."}]
   if (Array.isArray(detail) && detail[0]?.msg) {
     const field = detail[0].loc?.at(-1);
@@ -35,7 +37,7 @@ export class Api {
         body: body !== undefined ? JSON.stringify(body) : undefined,
       });
     } catch {
-      throw new ApiError(0, "Can't reach the server. Check your connection and the server address.");
+      throw new ApiError(0, t("Can't reach the server. Check your connection and the server address."));
     }
 
     if (response.status === 401 && auth) this.onUnauthorized();
@@ -54,7 +56,7 @@ export class Api {
       throw new ApiError(
         response.status,
         generic
-          ? "The server is out of date and doesn't support this yet. Update and restart the server."
+          ? t("The server is out of date and doesn't support this yet. Update and restart the server.")
           : describe(data?.detail, `Request failed (${response.status})`),
       );
     }
@@ -72,6 +74,10 @@ export class Api {
   me() { return this.request("/me"); }
   syncNow() { return this.request("/me/sync", { method: "POST" }); }
   reconnectMoodle(body) { return this.request("/me/moodle", { method: "POST", body }); }
+  timeline() { return this.request("/me/timeline"); }
+  dismissDeadline(id, dismissed) { return this.request(`/me/timeline/${id}`, { method: "PATCH", body: { dismissed } }); }
+  updates() { return this.request("/me/updates"); }
+  readUpdates() { return this.request("/me/updates/read", { method: "POST" }); }
   conversations() { return this.request("/conversations"); }
   createConversation() { return this.request("/conversations", { method: "POST" }); }
   messages(id) { return this.request(`/conversations/${id}/messages`); }

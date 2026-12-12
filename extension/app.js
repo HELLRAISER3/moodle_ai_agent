@@ -1,36 +1,16 @@
 import { Api, ApiError } from "./api.js";
+import { fill, h } from "./dom.js";
+import { LANGUAGES, detectLanguage, getLanguage, setLanguage, t } from "./i18n.js";
 import { gemLoader, icon } from "./icons.js";
 import { parseBlocks } from "./markdown.js";
+import { timelinePanel, updatesPanel } from "./timeline.js";
 import { DEFAULT_SERVER, POLL_IDLE_MS, POLL_INDEXING_MS, POLL_SETUP_MS, SUGGESTIONS } from "./config.js";
 
 const root = document.getElementById("app");
 const api = new Api();
-let store = { token: "", email: "", activeId: null };
+let store = { token: "", email: "", activeId: null, lang: "" };
 
 /* ---------- small helpers ---------- */
-
-function h(tag, props = {}, ...children) {
-  const el = document.createElement(tag);
-  for (const [key, value] of Object.entries(props)) {
-    if (value == null || value === false) continue;
-    if (key === "class") el.className = value;
-    else if (key === "value") el.value = value;
-    else if (key.startsWith("on")) el.addEventListener(key.slice(2), value);
-    else el.setAttribute(key, value === true ? "" : value);
-  }
-  fill(el, ...children);
-  return el;
-}
-
-// Replaces an element's children; null/false entries are skipped, nested arrays flattened.
-function fill(el, ...children) {
-  el.replaceChildren(
-    ...children.flat(Infinity)
-      .filter((child) => child != null && child !== false)
-      .map((child) => (child instanceof Node ? child : document.createTextNode(String(child)))),
-  );
-  return el;
-}
 
 let uid = 0;
 function field(label, props = {}) {
@@ -75,7 +55,7 @@ async function ensureServer() {
   const origins = [`${origin}/*`];
   // request() must run inside the user's click, so this is called first in handlers.
   if (!(await chrome.permissions.contains({ origins })) && !(await chrome.permissions.request({ origins }))) {
-    throw new Error("Access to the server was not allowed.");
+    throw new Error(t("Access to the server was not allowed."));
   }
   api.server = origin;
 }
@@ -86,18 +66,18 @@ function busy(button, label, on) {
   else if (button.dataset.label) button.textContent = button.dataset.label;
 }
 
-function backLink(onclick, label = "Back") {
+function backLink(onclick, label = t("Back")) {
   return h("button", { class: "link back", type: "button", onclick }, icon("back", 16), label);
 }
 
 /* ---------- onboarding ---------- */
 
 function welcomeView() {
-  const create = h("button", { class: "btn primary wide" }, "Create account");
-  const login = h("button", { class: "btn wide" }, "I already have an account");
+  const create = h("button", { class: "btn primary wide" }, t("Create account"));
+  const login = h("button", { class: "btn wide" }, t("I already have an account"));
 
   create.addEventListener("click", async () => {
-    busy(create, "Connecting…", true);
+    busy(create, t("Connecting…"), true);
     try {
       await ensureServer();
       let config;
@@ -120,39 +100,39 @@ function welcomeView() {
 
   mount(h("div", { class: "page welcome" },
     h("img", { src: "assets/wordmark.png", class: "wordmark", alt: "SHARD" }),
-    h("h1", {}, "Copilot that lives in your university site"),
+    h("h1", {}, t("Copilot that lives in your university site")),
     h("div", { class: "actions" }, create, login)));
 }
 
 function registerView(config) {
-  const email = field("Email", { type: "email", autocomplete: "username", required: true });
-  const password = field("Choose a password (8+ characters)", { type: "password", autocomplete: "new-password", minlength: "8", required: true });
-  const url = field("Moodle address", { type: "url", placeholder: "https://moodle.university.edu", required: true });
-  const login = field("Moodle login", { autocomplete: "off", required: true });
-  const pass = field("Moodle password", { type: "password", autocomplete: "off", required: true });
+  const email = field(t("Email"), { type: "email", autocomplete: "username", required: true });
+  const password = field(t("Choose a password (8+ characters)"), { type: "password", autocomplete: "new-password", minlength: "8", required: true });
+  const url = field(t("Moodle address"), { type: "url", placeholder: "https://moodle.university.edu", required: true });
+  const login = field(t("Moodle login"), { autocomplete: "off", required: true });
+  const pass = field(t("Moodle password"), { type: "password", autocomplete: "off", required: true });
   const invite = config.invite_required === false ? null
-    : field(config.invite_required ? "Invite code" : "Invite code (if you were given one)", { autocomplete: "off", required: config.invite_required === true });
+    : field(config.invite_required ? t("Invite code") : t("Invite code (if you were given one)"), { autocomplete: "off", required: config.invite_required === true });
   const error = h("p", { class: "error", role: "alert" });
-  const submit = h("button", { class: "btn primary wide", type: "submit" }, "Create account");
+  const submit = h("button", { class: "btn primary wide", type: "submit" }, t("Create account"));
 
   const form = h("form", { class: "page", novalidate: true },
     backLink(welcomeView),
-    h("h2", {}, "Create your account"),
-    h("p", { class: "eyebrow section-label" }, "01 / Your account"), email.node, password.node,
-    h("p", { class: "eyebrow section-label" }, "02 / Your Moodle"), url.node, login.node, pass.node,
-    h("p", { class: "note" }, "Your Moodle password is stored encrypted on the server and used only to download your course files."),
-    invite && h("p", { class: "eyebrow section-label" }, "03 / Invitation"), invite?.node,
+    h("h2", {}, t("Create your account")),
+    h("p", { class: "eyebrow section-label" }, t("01 / Your account")), email.node, password.node,
+    h("p", { class: "eyebrow section-label" }, t("02 / Your Moodle")), url.node, login.node, pass.node,
+    h("p", { class: "note" }, t("Your Moodle password is stored encrypted on the server and used only to download your course files.")),
+    invite && h("p", { class: "eyebrow section-label" }, t("03 / Invitation")), invite?.node,
     error, submit);
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     error.textContent = "";
-    if (!email.input.value.includes("@")) return (error.textContent = "Enter a valid email address.");
-    if (password.input.value.length < 8) return (error.textContent = "The password needs at least 8 characters.");
-    if (!/^https?:\/\//i.test(url.input.value.trim())) return (error.textContent = "The Moodle address must start with https://");
-    if (!login.input.value.trim() || !pass.input.value) return (error.textContent = "Enter your Moodle login and password.");
+    if (!email.input.value.includes("@")) return (error.textContent = t("Enter a valid email address."));
+    if (password.input.value.length < 8) return (error.textContent = t("The password needs at least 8 characters."));
+    if (!/^https?:\/\//i.test(url.input.value.trim())) return (error.textContent = t("The Moodle address must start with https://"));
+    if (!login.input.value.trim() || !pass.input.value) return (error.textContent = t("Enter your Moodle login and password."));
 
-    busy(submit, "Creating account…", true);
+    busy(submit, t("Creating account…"), true);
     try {
       await api.register({
         email: email.input.value.trim(),
@@ -167,8 +147,8 @@ function registerView(config) {
       setupView(await api.me());
     } catch (err) {
       error.textContent =
-        err.status === 409 ? "This email is already registered. Go back and log in instead."
-        : err.status === 403 ? "The invite code is not valid."
+        err.status === 409 ? t("This email is already registered. Go back and log in instead.")
+        : err.status === 403 ? t("The invite code is not valid.")
         : err.message;
       busy(submit, "", false);
     }
@@ -177,26 +157,26 @@ function registerView(config) {
 }
 
 function loginView() {
-  const email = field("Email", { type: "email", autocomplete: "username", required: true, value: store.email });
-  const password = field("Password", { type: "password", autocomplete: "current-password", required: true });
+  const email = field(t("Email"), { type: "email", autocomplete: "username", required: true, value: store.email });
+  const password = field(t("Password"), { type: "password", autocomplete: "current-password", required: true });
   const error = h("p", { class: "error", role: "alert" });
-  const submit = h("button", { class: "btn primary wide", type: "submit" }, "Log in");
+  const submit = h("button", { class: "btn primary wide", type: "submit" }, t("Log in"));
 
   const form = h("form", { class: "page" },
     backLink(welcomeView),
-    h("h2", {}, "Welcome back"), email.node, password.node, error, submit);
+    h("h2", {}, t("Welcome back")), email.node, password.node, error, submit);
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     error.textContent = "";
-    busy(submit, "Logging in…", true);
+    busy(submit, t("Logging in…"), true);
     try {
       await ensureServer();
       api.token = await api.login(email.input.value.trim(), password.input.value);
       await save({ token: api.token, email: email.input.value.trim().toLowerCase() });
       await start();
     } catch (err) {
-      error.textContent = err.status === 401 ? "Wrong email or password." : err.message;
+      error.textContent = err.status === 401 ? t("Wrong email or password.") : err.message;
       busy(submit, "", false);
     }
   });
@@ -214,21 +194,21 @@ function setupStage(me) {
 }
 
 function reconnectForm(failed, onDone) {
-  const url = field("Moodle address", { type: "url", required: true });
-  const login = field("Moodle login", { autocomplete: "off", required: true });
-  const pass = field("Moodle password", { type: "password", autocomplete: "off", required: true });
+  const url = field(t("Moodle address"), { type: "url", required: true });
+  const login = field(t("Moodle login"), { autocomplete: "off", required: true });
+  const pass = field(t("Moodle password"), { type: "password", autocomplete: "off", required: true });
   const error = h("p", { class: "error", role: "alert" });
-  const submit = h("button", { class: "btn primary wide", type: "submit" }, "Try again");
+  const submit = h("button", { class: "btn primary wide", type: "submit" }, t("Try again"));
   const form = h("form", { class: "card" },
-    h("p", { class: "eyebrow" }, "Connection problem"),
-    h("h3", {}, failed === "action_required" ? "Moodle didn't accept these details" : "Downloading your files failed"),
+    h("p", { class: "eyebrow" }, t("Connection problem")),
+    h("h3", {}, failed === "action_required" ? t("Moodle didn't accept these details") : t("Downloading your files failed")),
     h("p", {}, failed === "action_required"
-      ? "Check the address, login and password, then try again."
-      : "Moodle may be unavailable right now. You can try again."),
+      ? t("Check the address, login and password, then try again.")
+      : t("Moodle may be unavailable right now. You can try again.")),
     url.node, login.node, pass.node, error, submit);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    busy(submit, "Connecting…", true);
+    busy(submit, t("Connecting…"), true);
     try {
       await api.reconnectMoodle({ moodle_url: url.input.value.trim(), moodle_login: login.input.value.trim(), moodle_pass: pass.input.value });
       onDone();
@@ -243,9 +223,9 @@ function reconnectForm(failed, onDone) {
 function setupView(me) {
   const stepsEl = h("ul", { class: "steps" });
   const actionEl = h("div");
-  const noteEl = h("p", { class: "note", hidden: true }, "You can already ask questions. Answers get better as more files are indexed.");
-  const id = mount(h("div", { class: "page" }, h("p", { class: "eyebrow" }, "First-time setup"), h("h2", {}, "Setting things up"),
-    h("p", { class: "lead" }, "This takes a few minutes the first time. You can close this panel; it continues on the server."),
+  const noteEl = h("p", { class: "note", hidden: true }, t("You can already ask questions. Answers get better as more files are indexed."));
+  const id = mount(h("div", { class: "page" }, h("p", { class: "eyebrow" }, t("First-time setup")), h("h2", {}, t("Setting things up")),
+    h("p", { class: "lead" }, t("This takes a few minutes the first time. You can close this panel; it continues on the server.")),
     stepsEl, actionEl, noteEl));
 
   // The action area is only rebuilt when it changes, so polling never wipes what the user is typing.
@@ -264,13 +244,13 @@ function setupView(me) {
         : index < stage.step ? "done" : index === stage.step ? "active" : "todo";
       const extra = state === "active" && index === 3 && current.indexing.total
         ? ` (${current.indexing.completed + current.indexing.failed}/${current.indexing.total})` : "";
-      return h("li", { class: `step ${state}` }, h("span", { class: "dot", "aria-hidden": "true" }), label + extra);
+      return h("li", { class: `step ${state}` }, h("span", { class: "dot", "aria-hidden": "true" }), t(label) + extra);
     });
     fill(stepsEl, items);
     if (stage.failed) {
       setAction(`failed:${stage.failed}`, () => reconnectForm(stage.failed, () => render({ ...current, status: "pending" })));
     } else if (stage.step === 3 && current.status === "active") {
-      setAction("start", () => h("button", { class: "btn primary wide", onclick: () => start() }, "Start chatting now"));
+      setAction("start", () => h("button", { class: "btn primary wide", onclick: () => start() }, t("Start chatting now")));
     } else {
       setAction(null);
     }
@@ -319,6 +299,9 @@ function markdownNode(text) {
   }));
 }
 
+// The server names a fresh conversation in English until the first question gives it a title.
+const conversationTitle = (conversation) => (conversation.title === "New conversation" ? t("New conversation") : conversation.title);
+
 const GROUPS = ["Today", "Yesterday", "Previous 7 days", "Older"];
 function groupOf(updatedAt) {
   const then = new Date(updatedAt.replace(" ", "T") + "Z");
@@ -329,12 +312,12 @@ function groupOf(updatedAt) {
 function chatView(me) {
   const chat = { me, conversations: [], messages: [], busy: false };
 
-  const title = h("span", { class: "title" }, "New chat");
+  const title = h("span", { class: "title" }, t("New chat"));
   const banner = h("div", { class: "banner", hidden: true });
   const list = h("div", { class: "messages", role: "log", "aria-live": "polite" });
-  const input = h("textarea", { rows: "1", placeholder: "Ask about your courses…", "aria-label": "Message" });
-  const sendBtn = h("button", { class: "send", type: "submit", "aria-label": "Send", disabled: true }, icon("send", 18));
-  const drawer = h("aside", { class: "drawer", hidden: true, "aria-label": "Conversations" });
+  const input = h("textarea", { rows: "1", placeholder: t("Ask about your courses…"), "aria-label": t("Message") });
+  const sendBtn = h("button", { class: "send", type: "submit", "aria-label": t("Send"), disabled: true }, icon("send", 18));
+  const drawer = h("aside", { class: "drawer", hidden: true, "aria-label": t("Conversations") });
   const backdrop = h("div", { class: "backdrop", hidden: true });
 
   const closeOverlays = () => { drawer.hidden = backdrop.hidden = true; };
@@ -343,20 +326,20 @@ function chatView(me) {
   /* messages */
   function messageNode(message) {
     if (message.pending) {
-      return h("div", { class: "msg assistant", role: "status", "aria-label": "Thinking" },
-        h("div", { class: "thinking" }, gemLoader(), h("span", { class: "shimmer" }, "Thinking…")));
+      return h("div", { class: "msg assistant", role: "status", "aria-label": t("Thinking") },
+        h("div", { class: "thinking" }, gemLoader(), h("span", { class: "shimmer" }, t("Thinking…"))));
     }
     if (message.error) {
       return h("div", { class: "msg error" }, message.error,
-        message.retry ? h("button", { class: "link", onclick: () => retry(message.retry) }, "Retry") : null);
+        message.retry ? h("button", { class: "link", onclick: () => retry(message.retry) }, t("Retry")) : null);
     }
     if (message.role === "user") return h("div", { class: "msg user" }, message.content);
-    const label = h("span", {}, "Copy");
+    const label = h("span", {}, t("Copy"));
     const copy = h("button", { class: "link small", type: "button" }, icon("copy", 14), label);
     copy.addEventListener("click", async () => {
       await navigator.clipboard.writeText(message.content);
-      label.textContent = "Copied";
-      setTimeout(() => (label.textContent = "Copy"), 1500);
+      label.textContent = t("Copied");
+      setTimeout(() => (label.textContent = t("Copy")), 1500);
     });
     return h("div", { class: "msg assistant" }, markdownNode(message.content), h("div", { class: "actions" }, copy));
   }
@@ -365,9 +348,9 @@ function chatView(me) {
     if (!chat.messages.length) {
       list.replaceChildren(h("div", { class: "empty" },
         h("img", { src: "assets/gem.svg", class: "gem", alt: "" }),
-        h("h2", {}, "Ask about your courses"),
-        h("p", { class: "lead" }, "Their structure, their rules, or any topic from your materials."),
-        SUGGESTIONS.map((text) => h("button", { class: "chip", onclick: () => send(text) }, text, icon("arrow", 16)))));
+        h("h2", {}, t("Ask about your courses")),
+        h("p", { class: "lead" }, t("Their structure, their rules, or any topic from your materials.")),
+        SUGGESTIONS.map((suggestion) => h("button", { class: "chip", onclick: () => send(t(suggestion)) }, t(suggestion), icon("arrow", 16)))));
     } else {
       list.replaceChildren(...chat.messages.map(messageNode));
     }
@@ -413,7 +396,8 @@ function chatView(me) {
   async function refreshConversations() {
     chat.conversations = await api.conversations();
     const active = chat.conversations.find((c) => c.id === store.activeId);
-    title.textContent = active ? active.title : "New chat";
+    chatTitle = active ? conversationTitle(active) : t("New chat");
+    paintTitle();
     if (!drawer.hidden && !drawer.querySelector("input.rename")) renderDrawer();
   }
 
@@ -434,27 +418,28 @@ function chatView(me) {
     closeOverlays();
     await save({ activeId: null });
     chat.messages = [];
-    title.textContent = "New chat";
+    chatTitle = t("New chat");
+    paintTitle();
     renderMessages();
     input.focus();
   }
 
   function conversationRow(conversation) {
-    const open = h("button", { class: `row-title${conversation.id === store.activeId ? " current" : ""}` }, conversation.title);
+    const open = h("button", { class: `row-title${conversation.id === store.activeId ? " current" : ""}` }, conversationTitle(conversation));
     open.addEventListener("click", () => openConversation(conversation.id));
-    const rename = h("button", { class: "icon-btn", title: "Rename", "aria-label": "Rename" }, icon("edit", 15));
-    const remove = h("button", { class: "icon-btn", title: "Delete", "aria-label": "Delete" }, icon("trash", 15));
+    const rename = h("button", { class: "icon-btn", title: t("Rename"), "aria-label": t("Rename") }, icon("edit", 15));
+    const remove = h("button", { class: "icon-btn", title: t("Delete"), "aria-label": t("Delete") }, icon("trash", 15));
     const row = h("div", { class: "row" }, open, rename, remove);
 
     rename.addEventListener("click", () => {
-      const edit = h("input", { class: "rename", value: conversation.title, maxlength: "120", "aria-label": "Conversation name" });
+      const edit = h("input", { class: "rename", value: conversationTitle(conversation), maxlength: "120", "aria-label": t("Conversation name") });
       let done = false;
       const finish = async (apply) => {
         if (done) return;
         done = true;
         const name = edit.value.trim();
         edit.remove();
-        if (apply && name && name !== conversation.title) {
+        if (apply && name && name !== conversationTitle(conversation)) {
           try { await api.rename(conversation.id, name); } catch (error) { toast(error.message); }
         }
         refreshConversations();
@@ -470,7 +455,7 @@ function chatView(me) {
     remove.addEventListener("click", async () => {
       if (!armed) {
         armed = setTimeout(() => { armed = null; fill(remove, icon("trash", 15)); remove.classList.remove("danger"); }, 3000);
-        fill(remove, "Delete?");
+        fill(remove, t("Delete?"));
         remove.classList.add("danger");
         return;
       }
@@ -485,25 +470,61 @@ function chatView(me) {
   }
 
   function renderDrawer() {
-    const newBtn = h("button", { class: "btn primary wide", onclick: newChat }, icon("plus", 16), "New chat");
+    const newBtn = h("button", { class: "btn primary wide", onclick: newChat }, icon("plus", 16), t("New chat"));
     const groups = GROUPS.map((name, index) => {
       const items = chat.conversations.filter((c) => groupOf(c.updated_at) === index);
-      return items.length ? h("section", {}, h("h4", { class: "eyebrow" }, name), items.map(conversationRow)) : null;
+      return items.length ? h("section", {}, h("h4", { class: "eyebrow" }, t(name)), items.map(conversationRow)) : null;
     });
     fill(drawer,
-      h("div", { class: "drawer-head" }, h("span", { class: "eyebrow" }, "Conversations"),
-        h("button", { class: "icon-btn", "aria-label": "Close", onclick: closeOverlays }, icon("close", 16))),
+      h("div", { class: "drawer-head" }, h("span", { class: "eyebrow" }, t("Conversations")),
+        h("button", { class: "icon-btn", "aria-label": t("Close"), onclick: closeOverlays }, icon("close", 16))),
       newBtn,
-      chat.conversations.length ? groups : h("p", { class: "note" }, "No conversations yet."));
+      chat.conversations.length ? groups : h("p", { class: "note" }, t("No conversations yet.")));
+  }
+
+  /* tabs: chat, timeline, updates */
+  const refreshBadge = () => chrome.runtime.sendMessage({ type: "check-deadlines" }).catch(() => {});
+  const timeline = timelinePanel({ api, toast, onChange: refreshBadge, onAsk: async (text) => { await showTab("chat"); await newChat(); send(text); } });
+  const updates = updatesPanel({ api, toast });
+  const disclaimer = h("p", { class: "disclaimer" }, t("AI can make mistakes. Check important details in your course materials."));
+  const newBtn = h("button", { class: "icon-btn", "aria-label": t("New chat"), title: t("New chat"), onclick: newChat }, icon("plus"));
+  const badge = h("span", { class: "badge", hidden: true });
+  const tabButtons = {};
+  const TABS = [["chat", t("Chat")], ["timeline", t("Timeline")], ["updates", t("Updates")]];
+  const tabs = h("nav", { class: "tabs", role: "tablist" }, TABS.map(([key, label]) => {
+    tabButtons[key] = h("button", { class: "tab", role: "tab", type: "button", onclick: () => showTab(key) }, label, key === "updates" ? badge : null);
+    return tabButtons[key];
+  }));
+  let chatTitle = t("New chat");
+  let tab = "chat";
+  const paintTitle = () => { title.textContent = tab === "chat" ? chatTitle : TABS.find(([key]) => key === tab)[1]; };
+  const setBadge = (count) => { badge.textContent = count > 9 ? "9+" : String(count); badge.hidden = !count; };
+
+  async function showTab(next) {
+    tab = next;
+    paintTitle();
+    for (const [key] of TABS) tabButtons[key].setAttribute("aria-selected", String(key === next));
+    list.hidden = form.hidden = disclaimer.hidden = next !== "chat";
+    menuBtn.hidden = newBtn.hidden = next !== "chat";
+    timeline.node.hidden = next !== "timeline";
+    updates.node.hidden = next !== "updates";
+    closeOverlays();
+    if (next === "timeline") await timeline.load();
+    if (next === "updates") {
+      await updates.load();
+      // Left unread while shown so new items stand out; cleared once seen.
+      api.readUpdates().then(() => setBadge(0)).catch(() => {});
+    }
+    if (next === "chat") input.focus();
   }
 
   /* header buttons */
-  const menuBtn = h("button", { class: "icon-btn", "aria-label": "Conversations", title: "Conversations", onclick: () => {
+  const menuBtn = h("button", { class: "icon-btn", "aria-label": t("Conversations"), title: t("Conversations"), onclick: () => {
     renderDrawer();
     drawer.hidden = backdrop.hidden = false;
     refreshConversations().catch((error) => toast(error.message));
   } }, icon("menu"));
-  const settingsBtn = h("button", { class: "icon-btn", "aria-label": "Settings", title: "Settings", onclick: () => settingsView(chat.me) }, icon("sliders"));
+  const settingsBtn = h("button", { class: "icon-btn", "aria-label": t("Settings"), title: t("Settings"), onclick: () => settingsView(chat.me) }, icon("sliders"));
   backdrop.addEventListener("click", closeOverlays);
 
   /* composer */
@@ -524,14 +545,14 @@ function chatView(me) {
   function updateBanner() {
     const { status, indexing } = chat.me;
     if (status === "action_required" || status === "error") {
-      banner.replaceChildren("Moodle isn't connected. ",
-        h("button", { class: "link", onclick: () => setupView(chat.me) }, "Fix connection"));
+      banner.replaceChildren(t("Moodle isn't connected. "),
+        h("button", { class: "link", onclick: () => setupView(chat.me) }, t("Fix connection")));
       banner.hidden = false;
     } else if (status !== "active") {
-      banner.textContent = "Connecting to Moodle and downloading your files…";
+      banner.textContent = t("Connecting to Moodle and downloading your files…");
       banner.hidden = false;
     } else if (indexing.remaining > 0) {
-      banner.textContent = `Indexing your files (${indexing.completed + indexing.failed}/${indexing.total}). Answers may be incomplete for now.`;
+      banner.textContent = t("Indexing your files ({done}/{total}). Answers may be incomplete for now.", { done: indexing.completed + indexing.failed, total: indexing.total });
       banner.hidden = false;
     } else {
       banner.hidden = true;
@@ -540,14 +561,22 @@ function chatView(me) {
 
   const id = mount(h("div", { class: "chat" },
     h("header", { class: "bar" }, menuBtn, title,
-      h("button", { class: "icon-btn", "aria-label": "New chat", title: "New chat", onclick: newChat }, icon("plus")), settingsBtn),
-    banner, list, form,
-    h("p", { class: "disclaimer" }, "AI can make mistakes. Check important details in your course materials."),
+      newBtn, settingsBtn),
+    tabs, banner, list, timeline.node, updates.node, form,
+    disclaimer,
     backdrop, drawer));
 
   updateBanner();
+  showTab("chat");
+  refreshBadge();
+  api.updates().then((data) => setBadge(data.unread)).catch(() => {});
   every(id, () => (chat.me.indexing.remaining > 0 || chat.me.status !== "active" ? POLL_INDEXING_MS : POLL_IDLE_MS),
-    async () => { chat.me = await api.me(); updateBanner(); });
+    async () => {
+      chat.me = await api.me();
+      updateBanner();
+      if (tab === "timeline") await timeline.load();
+      if (tab !== "updates") setBadge((await api.updates()).unread);
+    });
 
   (async () => {
     renderMessages();
@@ -563,7 +592,7 @@ function chatView(me) {
 function confirmAction({ title, text, confirm, danger = false }) {
   return new Promise((resolve) => {
     const previous = document.activeElement;
-    const cancelBtn = h("button", { class: "btn", type: "button" }, "Cancel");
+    const cancelBtn = h("button", { class: "btn", type: "button" }, t("Cancel"));
     const okBtn = h("button", { class: `btn ${danger ? "danger" : "primary"}`, type: "button" }, confirm);
     const backdrop = h("div", { class: "modal-backdrop" },
       h("div", { class: "modal", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "modal-title", "aria-describedby": "modal-text" },
@@ -590,17 +619,23 @@ function confirmAction({ title, text, confirm, danger = false }) {
 }
 
 function settingsView(me) {
-  const sync = h("button", { class: "btn wide", type: "button" }, "Re-sync course materials");
-  const credentials = h("button", { class: "btn wide", type: "button" }, "Change credentials and reconnect");
+  const languages = h("div", { class: "segs", role: "group", "aria-label": t("Language") }, LANGUAGES.map(([code, name]) =>
+    h("button", { class: "seg", type: "button", lang: code, "aria-pressed": String(getLanguage() === code), onclick: async () => {
+      setLanguage(code);
+      await save({ lang: code });
+      settingsView(me);
+    } }, name)));
+  const sync = h("button", { class: "btn wide", type: "button" }, t("Re-sync course materials"));
+  const credentials = h("button", { class: "btn wide", type: "button" }, t("Change credentials and reconnect"));
 
   sync.addEventListener("click", async () => {
     const ok = await confirmAction({
-      title: "Re-sync course materials?",
-      text: "SHARD will check Moodle for new and changed files and index them. This can take several minutes, and answers may be incomplete until it finishes.",
-      confirm: "Re-sync",
+      title: t("Re-sync course materials?"),
+      text: t("SHARD will check Moodle for new and changed files and index them. This can take several minutes, and answers may be incomplete until it finishes."),
+      confirm: t("Re-sync"),
     });
     if (!ok) return;
-    busy(sync, "Starting…", true);
+    busy(sync, t("Starting…"), true);
     try {
       await api.syncNow();
       toast("Re-sync started. You can keep chatting meanwhile.");
@@ -612,40 +647,41 @@ function settingsView(me) {
 
   credentials.addEventListener("click", async () => {
     const ok = await confirmAction({
-      title: "Change Moodle credentials?",
-      text: "You'll enter new Moodle details and SHARD will reconnect with them. Files already downloaded and your conversations are kept.",
-      confirm: "Continue",
+      title: t("Change Moodle credentials?"),
+      text: t("You'll enter new Moodle details and SHARD will reconnect with them. Files already downloaded and your conversations are kept."),
+      confirm: t("Continue"),
     });
     if (ok) credentialsView(me);
   });
 
   mount(h("div", { class: "page" },
-    backLink(() => start(), "Back to chat"),
-    h("h2", {}, "Settings"),
-    h("div", { class: "card" }, h("p", { class: "eyebrow" }, "Account"), h("p", { class: "lead" }, store.email || me.email)),
+    backLink(() => start(), t("Back to chat")),
+    h("h2", {}, t("Settings")),
+    h("div", { class: "card" }, h("p", { class: "eyebrow" }, t("Account")), h("p", { class: "lead" }, store.email || me.email)),
+    h("div", { class: "card" }, h("p", { class: "eyebrow" }, t("Language")), languages),
     h("div", { class: "card" }, h("p", { class: "eyebrow" }, "Moodle"), sync, credentials),
-    h("button", { class: "btn danger wide", onclick: () => logout() }, "Log out")));
+    h("button", { class: "btn danger wide", onclick: () => logout() }, t("Log out"))));
 }
 
 function credentialsView(me) {
-  const url = field("Moodle address", { type: "url", placeholder: "https://moodle.university.edu", required: true, value: me.moodle_url || "" });
-  const login = field("Moodle login", { autocomplete: "off", required: true, value: me.moodle_login || "" });
-  const pass = field("Moodle password", { type: "password", autocomplete: "off", required: true });
+  const url = field(t("Moodle address"), { type: "url", placeholder: "https://moodle.university.edu", required: true, value: me.moodle_url || "" });
+  const login = field(t("Moodle login"), { autocomplete: "off", required: true, value: me.moodle_login || "" });
+  const pass = field(t("Moodle password"), { type: "password", autocomplete: "off", required: true });
   const error = h("p", { class: "error", role: "alert" });
-  const submit = h("button", { class: "btn primary wide", type: "submit" }, "Save and reconnect");
+  const submit = h("button", { class: "btn primary wide", type: "submit" }, t("Save and reconnect"));
 
   const form = h("form", { class: "page" },
-    backLink(() => settingsView(me), "Back to settings"),
-    h("h2", {}, "Change credentials"),
+    backLink(() => settingsView(me), t("Back to settings")),
+    h("h2", {}, t("Change credentials")),
     url.node, login.node, pass.node,
-    h("p", { class: "note" }, "Files that are already downloaded stay. New files are fetched with the new details."),
+    h("p", { class: "note" }, t("Files that are already downloaded stay. New files are fetched with the new details.")),
     error, submit);
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     error.textContent = "";
-    if (!/^https?:\/\//i.test(url.input.value.trim())) return (error.textContent = "The Moodle address must start with https://");
-    busy(submit, "Connecting…", true);
+    if (!/^https?:\/\//i.test(url.input.value.trim())) return (error.textContent = t("The Moodle address must start with https://"));
+    busy(submit, t("Connecting…"), true);
     try {
       await api.reconnectMoodle({ moodle_url: url.input.value.trim(), moodle_login: login.input.value.trim(), moodle_pass: pass.input.value });
       setupView(await api.me());
@@ -664,7 +700,7 @@ async function logout(message) {
   api.token = "";
   await save({ token: "", activeId: null });
   welcomeView();
-  if (message) toast(message);
+  if (message) toast(t(message));
 }
 
 async function start() {
@@ -673,14 +709,15 @@ async function start() {
     me.status === "active" ? chatView(me) : setupView(me);
   } catch (error) {
     if (error.status === 401) return;
-    mount(h("div", { class: "page center" }, h("h2", {}, "Can't reach the server"), h("p", {}, error.message),
-      h("button", { class: "btn primary wide", onclick: start }, "Try again"),
-      h("button", { class: "btn wide", onclick: () => logout() }, "Log out")));
+    mount(h("div", { class: "page center" }, h("h2", {}, t("Can't reach the server")), h("p", {}, error.message),
+      h("button", { class: "btn primary wide", onclick: start }, t("Try again")),
+      h("button", { class: "btn wide", onclick: () => logout() }, t("Log out"))));
   }
 }
 
 (async () => {
-  store = { ...store, ...(await chrome.storage.local.get(["token", "email", "activeId"])) };
+  store = { ...store, ...(await chrome.storage.local.get(["token", "email", "activeId", "lang"])) };
+  setLanguage(store.lang || detectLanguage());
   api.server = new URL(DEFAULT_SERVER).origin;
   api.token = store.token;
   api.onUnauthorized = () => { if (api.token) logout("Your session expired. Please log in again."); };

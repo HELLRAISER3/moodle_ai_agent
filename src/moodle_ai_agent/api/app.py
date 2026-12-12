@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from moodle_ai_agent.api.routes import auth, chat
+from moodle_ai_agent.api.routes import auth, chat, timeline
 from moodle_ai_agent.application.application import Application
 
 
@@ -34,6 +34,7 @@ def create_app(application: Application | None = None) -> FastAPI:
     )
     app.include_router(auth.router)
     app.include_router(chat.router)
+    app.include_router(timeline.router)
 
     @app.get("/health", tags=["system"])
     def health():

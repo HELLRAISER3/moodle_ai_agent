@@ -5,7 +5,10 @@ from apscheduler.schedulers.background import BackgroundScheduler
 
 from moodle_ai_agent.workers.moodle_dl_worker import MoodleWorker
 from moodle_ai_agent.moodle.config.config import DATA_INGEST_CONFIG
+from moodle_ai_agent.moodle.timeline_sync import sync_timeline
 from moodle_ai_agent.logger import logger
+
+TIMELINE_INTERVAL_SECONDS = 10 * 60
 
 
 class MoodleScheduler:
@@ -36,6 +39,20 @@ class MoodleScheduler:
             coalesce=True,
         )
 
+        # Deadlines are two cheap API calls, so they refresh on their own and
+        # right away instead of waiting behind the slow file download.
+        self.scheduler.add_job(
+            func=sync_timeline,
+            trigger="interval",
+            seconds=TIMELINE_INTERVAL_SECONDS,
+            args=[user_id, download_dir],
+            id=f"timeline_{user_id}",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+            next_run_time=datetime.now(self.scheduler.timezone),
+        )
+
         logger.info(
             "Scheduled Moodle synchronization for user %s.",
             user_id,
@@ -56,6 +73,9 @@ class MoodleScheduler:
     def remove_user(self, user_id: str):
 
         job_id = f"moodle_sync_{user_id}"
+
+        if self.scheduler.get_job(f"timeline_{user_id}"):
+            self.scheduler.remove_job(f"timeline_{user_id}")
 
         if self.scheduler.get_job(job_id):
             self.scheduler.remove_job(job_id)

@@ -148,6 +148,36 @@ class QdrantStore:
         )
         logger.info(f"New points are upserted!")  
 
+    def file_text(self, source: str, max_chars: int) -> tuple[str, bool]:
+        """The indexed text of one file in reading order, cut at max_chars.
+
+        Returns (text, truncated). Empty if the file has no indexed content."""
+        points, _ = self.client.scroll(
+            collection_name=self.collection_name,
+            scroll_filter=models.Filter(
+                must=[
+                    models.FieldCondition(
+                        key="source",
+                        match=models.MatchValue(value=source),
+                    )
+                ]
+            ),
+            limit=1000,
+            with_payload=True,
+            with_vectors=False,
+        )
+
+        payloads = sorted(
+            (point.payload or {} for point in points),
+            key=lambda payload: payload.get("chunk_index", 0),
+        )
+        text = "\n\n".join(payload.get("text", "") for payload in payloads).strip()
+
+        if len(text) <= max_chars:
+            return text, False
+
+        return text[:max_chars].rsplit(" ", 1)[0] + " …", True
+
     def search( 
         self,
         query_embedding: list[float],

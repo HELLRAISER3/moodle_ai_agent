@@ -11,3 +11,7 @@ class AgentState(MessagesState):
     retrieval_failed: bool
     # Compact text tree of the user's courses and sections.
     outline: str | None
+    # Whole documents the student named in the question (see agent/documents.py).
+    documents: list | None
+    # The student's deadlines and recent Moodle updates (see agent/timeline_context.py).
+    timeline: str | None

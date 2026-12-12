@@ -4,11 +4,14 @@ from queue import Queue
 from threading import Thread
 
 import moodle_ai_agent.application.databases.user_database as user_database
+import moodle_ai_agent.application.databases.timeline_database as timeline_database
 import moodle_ai_agent.data_preparation.file_processing_jobs_database as file_processing_jobs_database
 
 from moodle_ai_agent.agent.graph import build_agent
 from moodle_ai_agent.agent.course_outline import CourseOutline
+from moodle_ai_agent.agent.documents import DocumentFinder
 from moodle_ai_agent.agent.retriever import Retriever
+from moodle_ai_agent.agent.timeline_context import TimelineContext
 from moodle_ai_agent.application.conversation_service import ConversationService
 from moodle_ai_agent.workers.moodle_dl_scheduler import MoodleScheduler
 from moodle_ai_agent.workers.folder_watcher import FolderWatcher
@@ -78,6 +81,7 @@ class Application:
 
     def _start(self):
         user_database.init_db()
+        timeline_database.init_db()
         file_processing_jobs_database.init_db()
 
         download_dir = Path(DATA_INGEST_CONFIG["moodle"]["download_dir"])
@@ -95,7 +99,12 @@ class Application:
             embedder=self.embedder,
             qdrant_client=self.qdrant_client,
         )
-        self.agent = build_agent(self.retriever, course_outline=CourseOutline())
+        self.agent = build_agent(
+            self.retriever,
+            course_outline=CourseOutline(),
+            document_finder=DocumentFinder(self.qdrant_client),
+            timeline_context=TimelineContext(),
+        )
         self.conversation_service = ConversationService(
             agent=self.agent
         )

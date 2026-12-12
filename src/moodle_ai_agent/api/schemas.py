@@ -118,3 +118,38 @@ class MessageOut(BaseModel):
     content: str
     sources: list[SourceOut] = []
     created_at: str
+
+
+class DeadlineOut(BaseModel):
+    id: int
+    title: str
+    course: str
+    kind: str
+    due_ts: int
+    url: str | None = None
+    done: bool
+    dismissed: bool
+
+
+class TimelineResponse(BaseModel):
+    items: list[DeadlineOut]
+    synced_at: int | None
+
+
+class DismissRequest(BaseModel):
+    dismissed: bool
+
+
+class UpdateOut(BaseModel):
+    id: int
+    kind: str
+    title: str
+    body: str
+    url: str | None = None
+    created_ts: int
+    read: bool
+
+
+class UpdatesResponse(BaseModel):
+    items: list[UpdateOut]
+    unread: int
