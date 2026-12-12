@@ -1,0 +1,84 @@
+from pydantic import BaseModel, Field, field_validator
+
+
+class RegisterRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    app_password: str = Field(min_length=8, max_length=128)
+    moodle_url: str = Field(description="e.g. https://moodle.university.edu")
+    moodle_login: str = Field(min_length=1, max_length=200)
+    moodle_pass: str = Field(min_length=1, max_length=200)
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, value: str) -> str:
+        if "@" not in value.strip().strip("@"):
+            raise ValueError("Not a valid email address")
+
+        return value.strip()
+
+    @field_validator("moodle_url")
+    @classmethod
+    def _moodle_url(cls, value: str) -> str:
+        value = value.strip()
+
+        if not value.lower().startswith(("http://", "https://")):
+            raise ValueError("Moodle URL must start with http:// or https://")
+
+        return value
+
+
+class RegisterResponse(BaseModel):
+    user_id: int
+    status: str
+    detail: str
+
+
+class LoginRequest(BaseModel):
+    email: str
+    app_password: str
+
+
+class TokenResponse(BaseModel):
+    token: str
+    token_type: str = "bearer"
+
+
+class IndexingProgress(BaseModel):
+    total: int
+    completed: int
+    failed: int
+    remaining: int
+
+
+class MeResponse(BaseModel):
+    id: int
+    email: str
+    # pending -> authenticating -> syncing -> active (or action_required / error)
+    status: str
+    indexing: IndexingProgress
+
+
+class ConversationResponse(BaseModel):
+    conversation_id: int
+
+
+class MessageRequest(BaseModel):
+    content: str = Field(min_length=1, max_length=4000)
+
+
+class SourceOut(BaseModel):
+    label: str
+    location: str
+    score: float
+
+
+class ChatReplyResponse(BaseModel):
+    content: str
+    sources: list[SourceOut]
+
+
+class MessageOut(BaseModel):
+    role: str
+    content: str
+    sources: list[SourceOut] = []
+    created_at: str

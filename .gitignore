@@ -25,3 +25,4 @@ secret.key
 
 users.db
 file_processing_jobs.db
+job_repository.db

@@ -3,3 +3,11 @@ moodle:
   state_file: "last_check.json"
 sync: 
   polling_interval: 1800
+download:
+  # Only files with an extension supported by indexing are downloaded
+  # (see supported_extensions in data_preparation_config.yaml).
+  # Per-course budget of downloaded bytes. Files are taken smallest first until
+  # the budget is used up; the rest of that course is skipped.
+  max_course_mb: 200
+  # Larger single files are never downloaded.
+  max_file_mb: 20

@@ -45,19 +45,21 @@ async def test_users_have_independent_conversations(monkeypatch):
 
     service = ConversationService(agent)
 
-    response = await service.send_message(
+    reply = await service.send_message(
         user_id=10,
         conversation_id=1,
         content="Hello!",
     )
 
-    assert response == "Hello! How can I help?"
+    assert reply.content == "Hello! How can I help?"
+    assert reply.sources == []
 
     # User message + assistant response.
     assert add_message_mock.call_count == 2
 
-    # The same agent instance handles the invocation.
+    # The same agent instance handles the invocation for this user.
     agent.ainvoke.assert_awaited_once()
+    assert agent.ainvoke.await_args.args[0]["user_id"] == 10
 
 
 @pytest.mark.asyncio

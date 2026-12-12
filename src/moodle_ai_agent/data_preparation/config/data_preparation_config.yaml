@@ -3,12 +3,36 @@ supported_extensions:
   - ".pptx"
   - ".html"
   - ".htm"
-  - ".doc"
+  - ".pdf"
+  - ".txt"
+pdf:
+  # PDFs up to both limits are indexed whole. Bigger ones are textbooks: only a
+  # "book card" is indexed (title, the PDF's table of contents, first pages), so
+  # the agent knows the book exists and what it covers without paying to embed it.
+  max_full_index_pages: 100
+  max_full_index_mb: 5
+  book_first_pages: 3
+  book_toc_max_chars: 6000
 chunking:
   chunk_size: 1200
   chunk_overlap: 150
 embeddings:
-  model_name: intfloat/multilingual-e5-small
-  n_dim: 384
+  # Hosted via OpenRouter, $0.01 per million tokens. Changing the model changes
+  # the vector size and the Qdrant collection name, and re-indexes all files on
+  # the next start.
+  model_name: baai/bge-m3
+  n_dim: 1024
+  # Only Cohere models want a document/query hint; bge-m3 ignores it.
+  send_input_type: false
+indexing:
+  # Parallel file-processing threads; embedding is network-bound.
+  workers: 8
 qdrant: 
-  url: http://localhost:6333
+  # 127.0.0.1, not localhost: on Windows "localhost" tries IPv6 first and every
+  # request stalls ~2s because Docker only publishes the port on IPv4.
+  url: http://127.0.0.1:6333
+retrieval:
+  top_k: 5
+  # Excerpts scoring below this (cosine, bge-m3) are not shown to the model or
+  # cited. Relevant ones scored 0.4-0.7 and off-topic ones about 0.2 in tests.
+  min_score: 0.25

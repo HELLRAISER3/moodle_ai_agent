@@ -35,9 +35,37 @@ class FolderWatcher(FileSystemEventHandler):
         logger.info("Watching directory: %s", self.root_dir)
 
     def stop(self):
-        self.observer.stop()
-        self.observer.join()
+        if self.observer.is_alive():
+            self.observer.stop()
+            self.observer.join()
+
         logger.info("Folder watcher stopped.")
+
+    def scan_existing(self):
+        """Register files already on disk, e.g. downloaded while the app was down.
+
+        Unchanged files are skipped by the jobs database, so this is cheap
+        after the first run. Smallest files go first so the first documents
+        become searchable quickly.
+        """
+        supported = DATA_PREP_CONFIG["supported_extensions"]
+        candidates = []
+
+        for path in self.root_dir.rglob("*"):
+            if path.suffix.lower() not in supported:
+                continue
+
+            try:
+                if path.is_file():
+                    candidates.append((path.stat().st_size, path))
+            except OSError:
+                continue
+
+        candidates.sort(key=lambda item: item[0])
+
+        queued = sum(self.enqueue(path) for _, path in candidates)
+
+        logger.info("Startup scan queued %s new or changed files.", queued)
 
     def on_created(self, event: FileSystemEvent):
         self.handle_event(event)
@@ -53,28 +81,29 @@ class FolderWatcher(FileSystemEventHandler):
         if not event.is_directory:
             self.enqueue(Path(event.src_path))
 
-    def enqueue(self, file_path: Path):
+    def enqueue(self, file_path: Path) -> bool:
+        """Queue a file for processing. Returns True if a job was queued."""
         if file_path.suffix.lower() not in DATA_PREP_CONFIG["supported_extensions"]:
-            return
+            return False
 
         try:
             file_path = file_path.resolve()
             relative_path = file_path.relative_to(self.root_dir)
         except ValueError:
             logger.warning("File outside watched directory: %s", file_path)
-            return
+            return False
 
         if len(relative_path.parts) < 2:
-            return
+            return False
 
         user_id = relative_path.parts[0]
 
         if not user_id.isdigit():
             logger.warning("Invalid user directory: %s", user_id)
-            return
+            return False
 
         if not file_path.is_file():
-            return
+            return False
 
         try:
             stat = file_path.stat()
@@ -87,15 +116,17 @@ class FolderWatcher(FileSystemEventHandler):
             )
 
             if job_id is None:
-                return
+                return False
 
             self.queue.put(job_id)
 
-            logger.info(
+            logger.debug(
                 "Registered processing job %s for %s",
                 job_id,
                 file_path,
             )
+
+            return True
 
         except FileNotFoundError:
             # File may have disappeared during a move/delete operation.
@@ -103,3 +134,5 @@ class FolderWatcher(FileSystemEventHandler):
 
         except Exception:
             logger.exception("Failed to register file: %s", file_path)
+
+        return False

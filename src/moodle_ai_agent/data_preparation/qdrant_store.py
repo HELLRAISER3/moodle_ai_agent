@@ -1,3 +1,4 @@
+import re
 from uuid import uuid5, NAMESPACE_URL
 
 from moodle_ai_agent.logger import logger
@@ -10,6 +11,12 @@ from langchain_core.documents import Document
 class QdrantStore:
     VECTOR_SIZE = DATA_PREP_CONFIG["embeddings"]["n_dim"]
     QDRANT_URL = DATA_PREP_CONFIG["qdrant"]["url"]
+    # Part of the collection name so a new embedding model never meets
+    # vectors of another size or meaning.
+    MODEL_TAG = re.sub(
+        r"[^a-z0-9]+", "_", DATA_PREP_CONFIG["embeddings"]["model_name"].lower()
+    ).strip("_")
+
     def __init__(
         self,
         qdrant_client: QdrantClient,
@@ -22,18 +29,24 @@ class QdrantStore:
             NAMESPACE_URL, str(user_id)
         ).hex
 
-        self.collection_name = f"moodle_{collection_suffix}"
+        self.collection_name = f"moodle_{collection_suffix}_{self.MODEL_TAG}"
 
 
         if not self.client.collection_exists(self.collection_name):
             logger.info(f"Creating new qdrant collection: {self.collection_name}")
-            self.client.create_collection(
-                collection_name=self.collection_name,
-                vectors_config=models.VectorParams(
-                    size=self.VECTOR_SIZE,
-                    distance=models.Distance.COSINE,
-                ),
-            )
+            try:
+                self.client.create_collection(
+                    collection_name=self.collection_name,
+                    vectors_config=models.VectorParams(
+                        size=self.VECTOR_SIZE,
+                        distance=models.Distance.COSINE,
+                    ),
+                )
+            except Exception:
+                # The ingestion worker and chat retrieval may create the same
+                # collection concurrently; the loser must not fail.
+                if not self.client.collection_exists(self.collection_name):
+                    raise
 
     def _build_points(
         self,
@@ -95,9 +108,9 @@ class QdrantStore:
         embeddings: list[list[float]],
     ) -> None:
         """Replace all indexed chunks belonging to one file."""
-        if not chunks or not embeddings:
-            logger.exception(f"No chunks or embeddings were provided.")
-            return
+        chunks = chunks or []
+        embeddings = embeddings or []
+
         if len(chunks) != len(embeddings):
             raise ValueError("Chunks and embeddings count mismatch.")
 
@@ -121,6 +134,10 @@ class QdrantStore:
             ),
             wait=True,
         )
+
+        if not chunks:
+            logger.info("No content to index for %s; stale chunks removed.", source)
+            return
 
         points = self._build_points(chunks, embeddings)
 

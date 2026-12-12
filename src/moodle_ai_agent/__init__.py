@@ -1,2 +1,1 @@
-def main() -> None:
-    print("Hello from moodle-ai-agent!")
+"""Moodle AI agent: run `moodle-ai-agent` (HTTP API) or `python -m moodle_ai_agent.main` (terminal chat)."""

@@ -1,3 +1,4 @@
+from datetime import datetime
 from pathlib import Path
 
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -40,6 +41,18 @@ class MoodleScheduler:
             user_id,
         )
 
+    def run_now(self, user_id: int) -> bool:
+        """Run a user's scheduled sync as soon as possible. The scheduler never
+        overlaps two syncs of the same user. False if the user is not scheduled."""
+        job = self.scheduler.get_job(f"moodle_sync_{user_id}")
+
+        if job is None:
+            return False
+
+        job.modify(next_run_time=datetime.now(self.scheduler.timezone))
+
+        return True
+
     def remove_user(self, user_id: str):
 
         job_id = f"moodle_sync_{user_id}"
@@ -53,5 +66,7 @@ class MoodleScheduler:
             )
 
     def shutdown(self):
-        self.scheduler.shutdown(wait=False)
+        if self.scheduler.running:
+            self.scheduler.shutdown(wait=False)
+
         logger.info("Moodle scheduler stopped.")

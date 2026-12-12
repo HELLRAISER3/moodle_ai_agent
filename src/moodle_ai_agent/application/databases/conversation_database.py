@@ -15,7 +15,6 @@ def create_conversation(user_id: int, title: str = "New conversation") -> int:
         )
         return cursor.lastrowid
 
-
 def get_conversation(conversation_id: int, user_id: int):
     """Return a conversation only if it belongs to this user."""
     with get_db_connection() as conn:
@@ -27,7 +26,6 @@ def get_conversation(conversation_id: int, user_id: int):
             """,
             (conversation_id, user_id),
         ).fetchone()
-
 
 def get_messages(conversation_id: int, limit: int = 30):
     with get_db_connection() as conn:
@@ -41,7 +39,6 @@ def get_messages(conversation_id: int, limit: int = 30):
             """,
             (conversation_id, limit),
         ).fetchall()[::-1]
-
 
 def add_message(
     conversation_id: int,

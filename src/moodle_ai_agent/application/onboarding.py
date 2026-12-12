@@ -11,8 +11,9 @@ class Onboarding:
     def __init__(self, moodle_scheduler: MoodleScheduler):
         self.moodle_scheduler = moodle_scheduler
 
-    def onboard(self, payload: User):
-        user_id = user_database.add_user(
+    def register(self, payload: User) -> int:
+        """Create the account. Raises ValueError if the email is taken."""
+        return user_database.add_user(
             email=payload.email,
             app_password=payload.app_password,
             moodle_login=payload.moodle_login,
@@ -20,6 +21,15 @@ class Onboarding:
             moodle_url=payload.moodle_url,
         )
 
+    def onboard(self, payload: User):
+        user_id = self.register(payload)
+        self.run(user_id, payload)
+
+        return user_id
+
+    def run(self, user_id: int, payload: User) -> None:
+        """Connect to Moodle and download the first batch of files. Slow:
+        run it in the background and follow the user's status."""
         failure_status_set = False
 
         try:
@@ -55,8 +65,6 @@ class Onboarding:
 
             user_database.mark_user_active(user_id)
             self.moodle_scheduler.add_user(user_id)
-
-            return user_id
 
         except Exception:
             logger.exception(

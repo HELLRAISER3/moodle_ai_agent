@@ -1,4 +1,8 @@
+import hashlib
+import hmac
+import secrets
 import sqlite3
+import time
 import os
 from pathlib import Path
 from cryptography.fernet import Fernet
@@ -7,6 +11,37 @@ from moodle_ai_agent.logger import logger
 
 DB_PATH = Path(__file__).parent / "users.db"
 KEY_PATH = Path(__file__).parent / "secret.key"
+
+SESSION_TTL_SECONDS = 7 * 24 * 3600
+SCRYPT_N, SCRYPT_R, SCRYPT_P = 2**14, 8, 1
+
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    digest = hashlib.scrypt(
+        password.encode("utf-8"), salt=salt, n=SCRYPT_N, r=SCRYPT_R, p=SCRYPT_P, dklen=32
+    )
+
+    return f"scrypt${SCRYPT_N}${SCRYPT_R}${SCRYPT_P}${salt.hex()}${digest.hex()}"
+
+
+def verify_password(password: str, stored: str) -> bool:
+    try:
+        scheme, n, r, p, salt_hex, digest_hex = stored.split("$")
+        if scheme != "scrypt":
+            return False
+
+        digest = hashlib.scrypt(
+            password.encode("utf-8"),
+            salt=bytes.fromhex(salt_hex),
+            n=int(n), r=int(r), p=int(p),
+            dklen=len(digest_hex) // 2,
+        )
+    except ValueError:
+        # Malformed or legacy (placeholder) hash.
+        return False
+
+    return hmac.compare_digest(digest.hex(), digest_hex)
 
 
 def get_or_create_encryption_key() -> bytes:
@@ -24,7 +59,6 @@ def get_db_connection():
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
-
 
 def init_db():
     with get_db_connection() as conn:
@@ -73,9 +107,20 @@ def init_db():
         );
         """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS sessions (
+            token_hash TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL,
+            expires_at INTEGER NOT NULL,
+            FOREIGN KEY (user_id)
+                REFERENCES users(id)
+                ON DELETE CASCADE
+        );
+        """
+        )
         conn.commit()
     logger.info(f"Database initialized successfully at: {DB_PATH}")
-
 
 def add_user(
     email: str,
@@ -85,9 +130,10 @@ def add_user(
     moodle_url: str,
 ) -> int:
 
+    email = email.strip().lower()
     encrypted_moodle_pass = fernet.encrypt(moodle_pass.encode("utf-8"))
 
-    app_password_hash = "hashed_local_password_placeholder"
+    app_password_hash = hash_password(app_password)
 
     try:
         with get_db_connection() as conn:
@@ -119,7 +165,6 @@ def add_user(
     except sqlite3.IntegrityError:
         raise ValueError(f"Email '{email}' already exists.")
 
-
 def get_active_users():
     with get_db_connection() as conn:
         cursor = conn.execute(
@@ -127,6 +172,58 @@ def get_active_users():
             ("active",)
         )
         return cursor.fetchall()
+
+def get_user(user_id: int):
+    """id, email and status of a user (never any secrets), or None."""
+    with get_db_connection() as conn:
+        return conn.execute(
+            "SELECT id, email, status FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+
+# Checked against when the email is unknown, so login takes the same time.
+_DUMMY_HASH = hash_password("not-a-real-password")
+
+def verify_login(email: str, password: str) -> int | None:
+    """The user id if email and password match, otherwise None."""
+    with get_db_connection() as conn:
+        row = conn.execute(
+            "SELECT id, app_password_hash FROM users WHERE email = ?",
+            (email.strip().lower(),),
+        ).fetchone()
+
+    if row is None:
+        verify_password(password, _DUMMY_HASH)
+        return None
+
+    return row["id"] if verify_password(password, row["app_password_hash"]) else None
+
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+def create_session(user_id: int, ttl_seconds: int = SESSION_TTL_SECONDS) -> str:
+    """A new login token. Only its hash is stored."""
+    token = secrets.token_urlsafe(32)
+    now = int(time.time())
+
+    with get_db_connection() as conn:
+        conn.execute("DELETE FROM sessions WHERE expires_at < ?", (now,))
+        conn.execute(
+            "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)",
+            (_token_hash(token), user_id, now + ttl_seconds),
+        )
+        conn.commit()
+
+    return token
+
+def get_session_user_id(token: str) -> int | None:
+    with get_db_connection() as conn:
+        row = conn.execute(
+            "SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at >= ?",
+            (_token_hash(token), int(time.time())),
+        ).fetchone()
+
+    return row["user_id"] if row else None
 
 def mark_user_active(user_id: str):
     with get_db_connection() as conn:
@@ -175,7 +272,6 @@ def mark_user_error(user_id: str):
             (user_id,),
         )
         conn.commit()
-
 
 def get_decrypted_moodle_credentials(user_id: int):
     with get_db_connection() as conn:

@@ -1,24 +1,23 @@
+from dataclasses import asdict, dataclass
+
 from langchain_core.messages import (
     AIMessage,
     HumanMessage,
     SystemMessage,
 )
 
+from moodle_ai_agent.agent.retriever import Source
 from moodle_ai_agent.application.databases import conversation_database
-
-
-SYSTEM_PROMPT = """
-You are a helpful AI student assistant integrated with Moodle.
-
-Help students understand their course materials, organize their studies,
-and answer academic questions clearly.
-
-Be accurate. If you don't know something, say so.
-"""
 
 
 class ConversationNotFoundError(Exception):
     pass
+
+
+@dataclass(frozen=True)
+class ChatReply:
+    content: str
+    sources: list[Source]
 
 
 class ConversationService:
@@ -33,7 +32,7 @@ class ConversationService:
         user_id: int,
         conversation_id: int,
         content: str,
-    ) -> str:
+    ) -> ChatReply:
         content = content.strip()
 
         if not content:
@@ -67,19 +66,13 @@ class ConversationService:
             elif message["role"] == "system":
                 history.append(SystemMessage(content=message["content"]))
 
-        conversation_database.add_message(
-            conversation_id=conversation_id,
-            role="user",
-            content=content,
-        )
-
         result = await self.agent.ainvoke(
             {
                 "messages": [
-                    SystemMessage(content=SYSTEM_PROMPT),
                     *history,
                     HumanMessage(content=content),
-                ]
+                ],
+                "user_id": user_id,
             }
         )
 
@@ -88,10 +81,22 @@ class ConversationService:
         if not isinstance(assistant_response, str):
             raise TypeError("Agent returned a non-text response")
 
+        sources = [
+            chunk.source for chunk in result.get("retrieved") or []
+        ]
+
+        # Saved together, after success, so a failed model call leaves no
+        # unanswered message in the history.
+        conversation_database.add_message(
+            conversation_id=conversation_id,
+            role="user",
+            content=content,
+        )
         conversation_database.add_message(
             conversation_id=conversation_id,
             role="assistant",
             content=assistant_response,
+            metadata={"sources": [asdict(source) for source in sources]},
         )
 
-        return assistant_response
+        return ChatReply(content=assistant_response, sources=sources)
