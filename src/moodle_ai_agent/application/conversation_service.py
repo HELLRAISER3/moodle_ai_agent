@@ -14,6 +14,12 @@ class ConversationNotFoundError(Exception):
     pass
 
 
+def _title_from(question: str, max_chars: int = 50) -> str:
+    one_line = " ".join(question.split())
+
+    return one_line if len(one_line) <= max_chars else one_line[: max_chars - 1].rstrip() + "…"
+
+
 @dataclass(frozen=True)
 class ChatReply:
     content: str
@@ -98,5 +104,14 @@ class ConversationService:
             content=assistant_response,
             metadata={"sources": [asdict(source) for source in sources]},
         )
+
+        # The first question names the conversation.
+        if (
+            "title" in conversation.keys()
+            and conversation["title"] == conversation_database.DEFAULT_TITLE
+        ):
+            conversation_database.rename_conversation(
+                conversation_id, user_id, _title_from(content)
+            )
 
         return ChatReply(content=assistant_response, sources=sources)

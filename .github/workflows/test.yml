@@ -27,3 +27,6 @@ jobs:
 
     - name: Run pytest
       run: uv run pytest --deselect src/moodle_ai_agent/tests/integration/agent_invokation_test.py
+
+    - name: Extension tests
+      run: node extension/markdown.test.mjs

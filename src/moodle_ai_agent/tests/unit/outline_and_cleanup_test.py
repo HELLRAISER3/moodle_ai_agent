@@ -60,6 +60,24 @@ def test_outline_falls_back_to_less_detail_when_too_long(student_dir):
     assert courses_only == "Law (4 files)\nLogic (1 files)"
 
 
+def test_the_course_a_question_is_about_gets_every_file_title(tmp_path):
+    user = tmp_path / "1"
+    for number in range(40):
+        touch(user, "Історія держави і права", f"Тема {number}", f"Лекція {number}.pdf")
+        touch(user, "Теорія держави і права", f"Тема {number}", f"Тест {number}.pdf")
+        touch(user, "Логіка", f"Тема {number}", f"Вправи {number}.docx")
+
+    asked = build_outline(user, max_chars=6000, query="структура курсу історії держави і права")
+
+    # Only the best match (history) is spelled out; "theory" shares words but fewer.
+    assert "Лекція 39" in asked
+    assert "Тест 39" not in asked and "Вправи 39" not in asked
+    assert "Теорія держави і права (40 files)\n  - Тема 0 (1)" in asked
+    # Without a recognisable course the whole tree is summarised by sections.
+    unspecific = build_outline(user, max_chars=2400, query="tell me the structure")
+    assert "Лекція 39" not in unspecific and "Тема 39 (1)" in unspecific
+
+
 def test_outline_is_empty_without_materials(tmp_path):
     assert build_outline(tmp_path / "nobody") == ""
     assert CourseOutline(data_root=tmp_path).for_user(7) == ""

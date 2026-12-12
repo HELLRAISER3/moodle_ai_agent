@@ -4,7 +4,10 @@ from typing import Any
 from moodle_ai_agent.application.databases.user_database import get_db_connection
 
 
-def create_conversation(user_id: int, title: str = "New conversation") -> int:
+DEFAULT_TITLE = "New conversation"
+
+
+def create_conversation(user_id: int, title: str = DEFAULT_TITLE) -> int:
     with get_db_connection() as conn:
         cursor = conn.execute(
             """
@@ -14,6 +17,37 @@ def create_conversation(user_id: int, title: str = "New conversation") -> int:
             (user_id, title),
         )
         return cursor.lastrowid
+
+def list_conversations(user_id: int, limit: int = 100):
+    """A user's conversations, most recently active first."""
+    with get_db_connection() as conn:
+        return conn.execute(
+            """
+            SELECT id, title, updated_at
+            FROM conversations
+            WHERE user_id = ?
+            ORDER BY updated_at DESC, id DESC
+            LIMIT ?
+            """,
+            (user_id, limit),
+        ).fetchall()
+
+def rename_conversation(conversation_id: int, user_id: int, title: str) -> bool:
+    with get_db_connection() as conn:
+        cursor = conn.execute(
+            "UPDATE conversations SET title = ? WHERE id = ? AND user_id = ?",
+            (title, conversation_id, user_id),
+        )
+        return cursor.rowcount == 1
+
+def delete_conversation(conversation_id: int, user_id: int) -> bool:
+    """Deletes the conversation and, by cascade, its messages."""
+    with get_db_connection() as conn:
+        cursor = conn.execute(
+            "DELETE FROM conversations WHERE id = ? AND user_id = ?",
+            (conversation_id, user_id),
+        )
+        return cursor.rowcount == 1
 
 def get_conversation(conversation_id: int, user_id: int):
     """Return a conversation only if it belongs to this user."""

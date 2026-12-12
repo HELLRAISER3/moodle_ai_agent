@@ -211,7 +211,7 @@ async def test_answer_uses_the_users_own_course_materials(indexed_workspace):
 
     system_prompt = model.system_prompt()
     assert "Chloroplasts capture light energy" in system_prompt
-    assert "[1] Biology/photosynthesis.html (Photosynthesis)" in system_prompt
+    assert "Excerpt 1 from Biology/photosynthesis.html (Photosynthesis)" in system_prompt
 
     # Sources are persisted with the assistant message.
     assistant_message = conversation_database.get_messages(conversation_id)[-1]

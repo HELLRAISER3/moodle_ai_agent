@@ -16,26 +16,9 @@ Needs Python 3.12, [uv](https://docs.astral.sh/uv/) and Docker.
    (change with `API_HOST` / `API_PORT`). Run **one** process only: the Moodle sync and the
    file indexer live inside it.
 
-## Deploy on a VPS (Docker, automatic HTTPS)
+## Deploy it
 
-`docker compose up -d --build` starts three containers: the app, Qdrant, and Caddy, which gets and
-renews a Let's Encrypt certificate by itself. Only Caddy is reachable from outside (ports 80/443).
-
-1. Point a domain's A record at the server. No domain? `<ip-with-dashes>.nip.io` works, e.g. `203-0-113-5.nip.io`.
-2. In `.env` next to `docker-compose.yml`:
-   ```
-   OPENROUTER_API_KEY=...
-   OPENROUTER_MODEL=...
-   DOMAIN=moodle.example.com
-   INVITE_CODE=pick-a-long-secret    # people must send it as invite_code when registering
-   ```
-3. `docker compose up -d --build`, then open `https://<DOMAIN>/docs`.
-   Without `DOMAIN` it serves `https://localhost` with a self-signed certificate (browser warning).
-
-Data lives in Docker volumes: `app_data` (downloaded files), `app_state` (users database and its
-**encryption key**: back this one up, without the key stored Moodle passwords cannot be decrypted),
-`caddy_data` (certificates). Qdrant data is in `./qdrant_storage`.
-Update with `git pull && docker compose up -d --build`; logs with `docker compose logs -f app`.
+Step-by-step VPS setup with HTTPS, the extension and backups: **[deployment.md](deployment.md)**.
 
 ## Try the whole flow (Swagger UI or PowerShell)
 
@@ -70,6 +53,14 @@ The reply has `content` (with `[1]`-style citations) and `sources` (file, page/s
 ## Terminal chat instead of HTTP
 
 `uv run python -m moodle_ai_agent.main` — pick a user or register one, then chat.
+
+## Browser extension (Chrome / Edge)
+
+`extension/` is a side-panel client: sign-up and Moodle connection with progress, chat, a
+conversation list (switch, rename, delete) and Settings (sync, change Moodle details, log out).
+Set `DEFAULT_SERVER` in `extension/config.js` (default `http://127.0.0.1:8000`), then
+`chrome://extensions` -> Developer mode -> Load unpacked -> the `extension` folder.
+Publishing and production settings are in [deployment.md](deployment.md).
 
 ## Tests
 

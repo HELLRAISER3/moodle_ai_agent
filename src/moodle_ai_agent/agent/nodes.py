@@ -25,6 +25,18 @@ def _last_user_text(messages) -> str:
     return ""
 
 
+def _recent_user_text(messages, count: int = 3) -> str:
+    """The last few things the student said, to recognise which course a
+    follow-up question like "and the second module?" is about."""
+    texts = [
+        message.content
+        for message in messages
+        if isinstance(message, HumanMessage) and isinstance(message.content, str)
+    ]
+
+    return " ".join(texts[-count:])
+
+
 def create_nodes(model, retriever: Retriever | None = None, course_outline=None):
 
     async def retrieve(state: AgentState):
@@ -35,7 +47,9 @@ def create_nodes(model, retriever: Retriever | None = None, course_outline=None)
 
         if course_outline is not None and user_id is not None:
             try:
-                outline = await asyncio.to_thread(course_outline.for_user, user_id) or None
+                outline = await asyncio.to_thread(
+                    course_outline.for_user, user_id, _recent_user_text(state["messages"])
+                ) or None
             except Exception:
                 # The outline is a bonus; never fail the chat because of it.
                 logger.exception("Could not build course outline for user %s", user_id)

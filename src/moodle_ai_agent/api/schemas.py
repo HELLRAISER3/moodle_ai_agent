@@ -1,6 +1,15 @@
 from pydantic import BaseModel, Field, field_validator
 
 
+def _check_moodle_url(value: str) -> str:
+    value = value.strip()
+
+    if not value.lower().startswith(("http://", "https://")):
+        raise ValueError("Moodle URL must start with http:// or https://")
+
+    return value
+
+
 class RegisterRequest(BaseModel):
     email: str = Field(min_length=3, max_length=254)
     app_password: str = Field(min_length=8, max_length=128)
@@ -23,12 +32,7 @@ class RegisterRequest(BaseModel):
     @field_validator("moodle_url")
     @classmethod
     def _moodle_url(cls, value: str) -> str:
-        value = value.strip()
-
-        if not value.lower().startswith(("http://", "https://")):
-            raise ValueError("Moodle URL must start with http:// or https://")
-
-        return value
+        return _check_moodle_url(value)
 
 
 class RegisterResponse(BaseModel):
@@ -57,9 +61,37 @@ class IndexingProgress(BaseModel):
 class MeResponse(BaseModel):
     id: int
     email: str
+    moodle_url: str
+    moodle_login: str
     # pending -> authenticating -> syncing -> active (or action_required / error)
     status: str
     indexing: IndexingProgress
+
+
+class MoodleCredentialsRequest(BaseModel):
+    moodle_url: str = Field(description="e.g. https://moodle.university.edu")
+    moodle_login: str = Field(min_length=1, max_length=200)
+    moodle_pass: str = Field(min_length=1, max_length=200)
+
+    @field_validator("moodle_url")
+    @classmethod
+    def _moodle_url(cls, value: str) -> str:
+        return _check_moodle_url(value)
+
+
+class AuthConfig(BaseModel):
+    invite_required: bool
+
+
+class ConversationSummary(BaseModel):
+    id: int
+    title: str
+    # UTC, "YYYY-MM-DD HH:MM:SS"
+    updated_at: str
+
+
+class RenameRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
 
 
 class ConversationResponse(BaseModel):

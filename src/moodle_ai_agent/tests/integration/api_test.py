@@ -1,3 +1,4 @@
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -189,6 +190,69 @@ def test_failed_model_call_gives_502_and_stores_nothing(env):
 
     assert failed.status_code == 502
     assert history == []
+
+
+def test_conversations_can_be_listed_renamed_and_deleted(env):
+    _, headers = sign_up_and_log_in(env.client)
+    first = env.client.post("/conversations", headers=headers).json()["conversation_id"]
+    second = env.client.post("/conversations", headers=headers).json()["conversation_id"]
+
+    # The first question names a conversation and makes it the most recent one.
+    # (Activity is stored with one-second resolution, hence the pause.)
+    time.sleep(1.1)
+    env.client.post(f"/conversations/{first}/messages", headers=headers, json={"content": "How many points do I need to pass?"})
+    listed = env.client.get("/conversations", headers=headers).json()
+    assert [c["id"] for c in listed] == [first, second]
+    assert listed[0]["title"] == "How many points do I need to pass?"
+    assert listed[1]["title"] == "New conversation"
+
+    renamed = env.client.patch(f"/conversations/{second}", headers=headers, json={"title": "  Exam   prep "})
+    assert renamed.json()["title"] == "Exam prep"
+    assert env.client.patch(f"/conversations/{second}", headers=headers, json={"title": ""}).status_code == 422
+
+    assert env.client.delete(f"/conversations/{first}", headers=headers).status_code == 204
+    assert [c["id"] for c in env.client.get("/conversations", headers=headers).json()] == [second]
+    assert env.client.get(f"/conversations/{first}/messages", headers=headers).status_code == 404
+    assert env.client.delete(f"/conversations/{first}", headers=headers).status_code == 404
+
+
+def test_other_users_cannot_rename_or_delete_a_conversation(env):
+    _, alice = sign_up_and_log_in(env.client)
+    _, bob = sign_up_and_log_in(env.client, email="bob@example.com")
+    conversation_id = env.client.post("/conversations", headers=alice).json()["conversation_id"]
+
+    assert env.client.patch(f"/conversations/{conversation_id}", headers=bob, json={"title": "mine"}).status_code == 404
+    assert env.client.delete(f"/conversations/{conversation_id}", headers=bob).status_code == 404
+    assert env.client.get("/conversations", headers=bob).json() == []
+    assert len(env.client.get("/conversations", headers=alice).json()) == 1
+
+
+def test_auth_config_tells_the_form_whether_an_invite_code_is_needed(env, monkeypatch):
+    from moodle_ai_agent.api.routes import auth
+
+    assert env.client.get("/auth/config").json() == {"invite_required": False}
+    monkeypatch.setattr(auth, "INVITE_CODE", "secret")
+    assert env.client.get("/auth/config").json() == {"invite_required": True}
+
+
+def test_moodle_details_can_be_changed_unless_a_connection_is_in_progress(env):
+    user_id, headers = sign_up_and_log_in(env.client)
+    fix = {"moodle_url": "https://moodle.example.org", "moodle_login": "new", "moodle_pass": "new-pass"}
+
+    # /me exposes the saved (non-secret) details so the settings form can be pre-filled.
+    me = env.client.get("/me", headers=headers).json()
+    assert (me["moodle_url"], me["moodle_login"]) == ("https://moodle.example.com", "student")
+    assert "moodle_pass" not in me
+
+    for busy_status in (user_database.mark_user_syncing, user_database.mark_user_authenticating, user_database.mark_user_pending):
+        busy_status(user_id)
+        assert env.client.post("/me/moodle", headers=headers, json=fix).status_code == 409
+
+    user_database.mark_user_active(user_id)
+    assert env.client.post("/me/moodle", headers=headers, json=fix).status_code == 202
+    assert env.app.onboarding_service.ran[-1] == (user_id, "new")
+    assert user_database.get_decrypted_moodle_credentials(user_id)["moodle_url"] == "https://moodle.example.org"
+    assert env.client.post("/me/moodle", headers=headers, json={**fix, "moodle_url": "ftp://x"}).status_code == 422
 
 
 def test_blank_message_is_rejected(env):

@@ -1,17 +1,22 @@
 import json
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response, status
 
 from moodle_ai_agent.api.deps import current_user_id, get_application
+from moodle_ai_agent.api.routes.auth import _connect_moodle
 from moodle_ai_agent.api.schemas import (
     ChatReplyResponse,
     ConversationResponse,
+    ConversationSummary,
     MeResponse,
     MessageOut,
     MessageRequest,
+    MoodleCredentialsRequest,
+    RenameRequest,
     SourceOut,
 )
 from moodle_ai_agent.application.application import Application
+from moodle_ai_agent.application.schemas.user import User
 from moodle_ai_agent.application.conversation_service import ConversationNotFoundError
 from moodle_ai_agent.application.databases import conversation_database, user_database
 from moodle_ai_agent.logger import logger
@@ -29,9 +34,45 @@ def me(
     return MeResponse(
         id=user["id"],
         email=user["email"],
+        moodle_url=user["moodle_url"],
+        moodle_login=user["moodle_login"],
         status=user["status"],
         indexing=application.indexing_progress(user_id),
     )
+
+
+@router.post(
+    "/me/moodle",
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Fix the Moodle address or login and connect again",
+)
+def reconnect_moodle(
+    body: MoodleCredentialsRequest,
+    background: BackgroundTasks,
+    user_id: int = Depends(current_user_id),
+    application: Application = Depends(get_application),
+):
+    user = user_database.get_user(user_id)
+
+    # Not while a connection is in progress: two Moodle downloads of one account would collide.
+    if user["status"] in ("pending", "authenticating", "syncing"):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Moodle is still connecting. Try again in a moment."
+        )
+
+    user_database.update_moodle_credentials(
+        user_id, body.moodle_url, body.moodle_login, body.moodle_pass
+    )
+    payload = User(
+        email=user["email"],
+        app_password="",
+        moodle_url=body.moodle_url,
+        moodle_login=body.moodle_login,
+        moodle_pass=body.moodle_pass,
+    )
+    background.add_task(_connect_moodle, application, user_id, payload)
+
+    return {"detail": "Connecting again. Follow it with GET /me."}
 
 
 @router.post(
@@ -64,6 +105,45 @@ def create_conversation(
     return ConversationResponse(
         conversation_id=application.conversation_service.create_conversation(user_id)
     )
+
+
+@router.get("/conversations", response_model=list[ConversationSummary])
+def list_conversations(user_id: int = Depends(current_user_id)):
+    return [
+        ConversationSummary(id=c["id"], title=c["title"], updated_at=c["updated_at"])
+        for c in conversation_database.list_conversations(user_id)
+    ]
+
+
+@router.patch("/conversations/{conversation_id}", response_model=ConversationSummary)
+def rename_conversation(
+    conversation_id: int,
+    body: RenameRequest,
+    user_id: int = Depends(current_user_id),
+):
+    title = " ".join(body.title.split())
+
+    if not title or not conversation_database.rename_conversation(conversation_id, user_id, title):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Conversation not found")
+
+    conversation = conversation_database.get_conversation(conversation_id, user_id)
+
+    return ConversationSummary(
+        id=conversation["id"], title=conversation["title"], updated_at=conversation["updated_at"]
+    )
+
+
+@router.delete(
+    "/conversations/{conversation_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+)
+def delete_conversation(conversation_id: int, user_id: int = Depends(current_user_id)):
+    if not conversation_database.delete_conversation(conversation_id, user_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Conversation not found")
+
+    # An explicit empty response: a 204 must not carry a body.
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 def _sources(metadata: str | None) -> list[SourceOut]:

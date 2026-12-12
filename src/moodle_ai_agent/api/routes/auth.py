@@ -4,6 +4,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 
 from moodle_ai_agent.api.deps import get_application
 from moodle_ai_agent.api.schemas import (
+    AuthConfig,
     LoginRequest,
     RegisterRequest,
     RegisterResponse,
@@ -24,6 +25,11 @@ def _connect_moodle(application: Application, user_id: int, payload: User) -> No
     except Exception:
         # Already logged, and the failure is visible as the user's status.
         logger.warning("Onboarding of user %s did not complete.", user_id)
+
+
+@router.get("/config", response_model=AuthConfig, summary="What the sign-up form must ask for")
+def auth_config():
+    return AuthConfig(invite_required=bool(INVITE_CODE))
 
 
 @router.post(

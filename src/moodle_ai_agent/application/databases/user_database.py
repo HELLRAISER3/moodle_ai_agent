@@ -184,9 +184,25 @@ def get_user(user_id: int):
     """id, email and status of a user (never any secrets), or None."""
     with get_db_connection() as conn:
         return conn.execute(
-            "SELECT id, email, status FROM users WHERE id = ?",
+            "SELECT id, email, status, moodle_url, moodle_login FROM users WHERE id = ?",
             (user_id,),
         ).fetchone()
+
+def update_moodle_credentials(
+    user_id: int, moodle_url: str, moodle_login: str, moodle_pass: str
+) -> None:
+    """Replace the Moodle details (e.g. after a typo) and restart onboarding."""
+    with get_db_connection() as conn:
+        conn.execute(
+            """
+            UPDATE users
+            SET moodle_url = ?, moodle_login = ?, moodle_pass_encrypted = ?,
+                status = 'pending'
+            WHERE id = ?
+            """,
+            (moodle_url, moodle_login, fernet.encrypt(moodle_pass.encode("utf-8")), user_id),
+        )
+        conn.commit()
 
 # Checked against when the email is unknown, so login takes the same time.
 _DUMMY_HASH = hash_password("not-a-real-password")
