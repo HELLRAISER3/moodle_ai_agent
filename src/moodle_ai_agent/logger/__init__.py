@@ -1,6 +1,7 @@
 import logging
 import sys
 import colorlog
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 def setup_logger(name: str = "app", log_file: str = "logs/app.log", level=logging.INFO) -> logging.Logger:
@@ -34,7 +35,10 @@ def setup_logger(name: str = "app", log_file: str = "logs/app.log", level=loggin
     logger.addHandler(console_handler)
 
     if log_file:
-        file_handler = logging.FileHandler(log_file, encoding='utf-8')
+        # Rotated, so a small VPS disk is not slowly filled by the log.
+        file_handler = RotatingFileHandler(
+            log_file, maxBytes=5 * 1024 * 1024, backupCount=3, encoding='utf-8'
+        )
         file_handler.setLevel(level)
         file_formatter = logging.Formatter(log_format, datefmt=date_format)
         file_handler.setFormatter(file_formatter)

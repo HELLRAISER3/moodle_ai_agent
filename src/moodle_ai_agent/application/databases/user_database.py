@@ -7,10 +7,12 @@ import os
 from pathlib import Path
 from cryptography.fernet import Fernet
 
+from moodle_ai_agent.enviroment_config import STATE_DIR
 from moodle_ai_agent.logger import logger
 
-DB_PATH = Path(__file__).parent / "users.db"
-KEY_PATH = Path(__file__).parent / "secret.key"
+_STATE_DIR = Path(STATE_DIR) if STATE_DIR else Path(__file__).parent
+DB_PATH = _STATE_DIR / "users.db"
+KEY_PATH = _STATE_DIR / "secret.key"
 
 SESSION_TTL_SECONDS = 7 * 24 * 3600
 SCRYPT_N, SCRYPT_R, SCRYPT_P = 2**14, 8, 1
@@ -48,8 +50,13 @@ def get_or_create_encryption_key() -> bytes:
     if KEY_PATH.exists():
         return KEY_PATH.read_bytes()
     else:
+        KEY_PATH.parent.mkdir(parents=True, exist_ok=True)
         key = Fernet.generate_key()
         KEY_PATH.write_bytes(key)
+
+        if os.name != "nt":
+            KEY_PATH.chmod(0o600)
+
         return key
 
 fernet = Fernet(get_or_create_encryption_key())

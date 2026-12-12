@@ -11,10 +11,31 @@ Needs Python 3.12, [uv](https://docs.astral.sh/uv/) and Docker.
    OPENROUTER_API_KEY=...     # used for both the chat model and the embeddings
    OPENROUTER_MODEL=...       # chat model slug, e.g. openai/gpt-4o-mini
    ```
-2. Start the vector database: `docker compose up -d`
+2. Start the vector database: `docker compose up -d qdrant`
 3. Start the API: `uv run moodle-ai-agent` and open <http://127.0.0.1:8000/docs>
    (change with `API_HOST` / `API_PORT`). Run **one** process only: the Moodle sync and the
    file indexer live inside it.
+
+## Deploy on a VPS (Docker, automatic HTTPS)
+
+`docker compose up -d --build` starts three containers: the app, Qdrant, and Caddy, which gets and
+renews a Let's Encrypt certificate by itself. Only Caddy is reachable from outside (ports 80/443).
+
+1. Point a domain's A record at the server. No domain? `<ip-with-dashes>.nip.io` works, e.g. `203-0-113-5.nip.io`.
+2. In `.env` next to `docker-compose.yml`:
+   ```
+   OPENROUTER_API_KEY=...
+   OPENROUTER_MODEL=...
+   DOMAIN=moodle.example.com
+   INVITE_CODE=pick-a-long-secret    # people must send it as invite_code when registering
+   ```
+3. `docker compose up -d --build`, then open `https://<DOMAIN>/docs`.
+   Without `DOMAIN` it serves `https://localhost` with a self-signed certificate (browser warning).
+
+Data lives in Docker volumes: `app_data` (downloaded files), `app_state` (users database and its
+**encryption key**: back this one up, without the key stored Moodle passwords cannot be decrypted),
+`caddy_data` (certificates). Qdrant data is in `./qdrant_storage`.
+Update with `git pull && docker compose up -d --build`; logs with `docker compose logs -f app`.
 
 ## Try the whole flow (Swagger UI or PowerShell)
 

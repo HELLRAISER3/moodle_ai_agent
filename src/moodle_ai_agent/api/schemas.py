@@ -7,6 +7,10 @@ class RegisterRequest(BaseModel):
     moodle_url: str = Field(description="e.g. https://moodle.university.edu")
     moodle_login: str = Field(min_length=1, max_length=200)
     moodle_pass: str = Field(min_length=1, max_length=200)
+    invite_code: str | None = Field(
+        default=None,
+        description="Required when the server was started with INVITE_CODE.",
+    )
 
     @field_validator("email")
     @classmethod

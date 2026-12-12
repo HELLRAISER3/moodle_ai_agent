@@ -96,6 +96,19 @@ def test_register_returns_at_once_and_connects_moodle_in_the_background(env):
     assert env.app.onboarding_service.ran == [(response.json()["user_id"], "student")]
 
 
+def test_registration_needs_the_invite_code_when_one_is_configured(env, monkeypatch):
+    from moodle_ai_agent.api.routes import auth
+
+    monkeypatch.setattr(auth, "INVITE_CODE", "let-me-in")
+
+    missing = env.client.post("/auth/register", json=REGISTRATION)
+    wrong = env.client.post("/auth/register", json={**REGISTRATION, "invite_code": "guess"})
+    right = env.client.post("/auth/register", json={**REGISTRATION, "invite_code": "let-me-in"})
+
+    assert (missing.status_code, wrong.status_code, right.status_code) == (403, 403, 202)
+    assert len(env.app.onboarding_service.ran) == 1
+
+
 def test_register_rejects_duplicates_weak_passwords_and_bad_urls(env):
     env.client.post("/auth/register", json=REGISTRATION)
 

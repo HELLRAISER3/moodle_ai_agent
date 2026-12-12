@@ -1,3 +1,5 @@
+import hmac
+
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 
 from moodle_ai_agent.api.deps import get_application
@@ -10,6 +12,7 @@ from moodle_ai_agent.api.schemas import (
 from moodle_ai_agent.application.application import Application
 from moodle_ai_agent.application.databases import user_database
 from moodle_ai_agent.application.schemas.user import User
+from moodle_ai_agent.enviroment_config import INVITE_CODE
 from moodle_ai_agent.logger import logger
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -34,6 +37,11 @@ def register(
     background: BackgroundTasks,
     application: Application = Depends(get_application),
 ):
+    if INVITE_CODE and not hmac.compare_digest(
+        (body.invite_code or "").encode("utf-8"), INVITE_CODE.encode("utf-8")
+    ):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "A valid invite code is required")
+
     payload = User(
         email=body.email,
         app_password=body.app_password,

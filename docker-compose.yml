@@ -1,11 +1,52 @@
 services:
-  qdrant: 
+  qdrant:
     image: qdrant/qdrant:latest
     container_name: moodle-qdrant
     restart: unless-stopped
-
+    # Loopback only: lets you run the app on the host during development.
     ports:
       - "127.0.0.1:6333:6333"
-    
-    volumes: 
+    volumes:
       - ./qdrant_storage:/qdrant/storage
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      - qdrant
+    environment:
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?set OPENROUTER_API_KEY in .env}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:?set OPENROUTER_MODEL in .env}
+      INVITE_CODE: ${INVITE_CODE:-}
+      QDRANT_URL: http://qdrant:6333
+      # Trust the X-Forwarded-* headers of the Caddy container.
+      FORWARDED_ALLOW_IPS: "*"
+    volumes:
+      - app_data:/app/data     # downloaded course files and Moodle tokens
+      - app_state:/app/state   # users database, encryption key, job database
+      - app_logs:/app/logs
+    # Not published: only Caddy can reach it.
+    expose:
+      - "8000"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data       # certificates
+      - caddy_config:/config
+
+volumes:
+  app_data:
+  app_state:
+  app_logs:
+  caddy_data:
+  caddy_config:

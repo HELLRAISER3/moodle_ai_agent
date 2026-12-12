@@ -1,10 +1,11 @@
 import sqlite3
 from pathlib import Path
 
+from moodle_ai_agent.enviroment_config import STATE_DIR
 from moodle_ai_agent.logger import logger
 
 
-DB_PATH = Path(__file__).parent / "job_repository.db"
+DB_PATH = (Path(STATE_DIR) if STATE_DIR else Path(__file__).parent) / "job_repository.db"
 
 
 def get_db_connection():
